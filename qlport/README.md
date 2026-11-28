@@ -72,11 +72,25 @@ Stateless ε-greedy Q-learning. With discount 0 and learning rate 1/visits, Q(a)
 | `load_config(path)` | Reads `config.yaml` |
 | `validate_config(cfg, require_complete=True)` | Checks that sections exist, that the evaluation seed isn't a training seed, and that `ddof == 1`. With `require_complete=True` it also rejects any remaining `null` (open decision) |
 
-### `data.py` (planned)
-Downloads adjusted prices with yfinance and the Ken French daily risk-free rate, saves and loads raw snapshots, builds aligned simple (excess) returns, and checks the price-adjustment convention.
+### `data.py` (implemented)
+| Function | Purpose |
+|---|---|
+| `download_snapshot(cfg)` | Downloads adjusted and unadjusted closes and dividends (yfinance) plus the French daily risk-free rate. Saves them to `data/raw` with `meta.json` |
+| `load_snapshot(dir)` / `save_snapshot(...)` / `snapshot_exists(dir)` | Snapshot input and output |
+| `parse_french_daily(text)` | French CSV text → daily risk-free rate in decimals |
+| `simple_returns(prices, missing)` | Drops dates missing any price *before* differencing, so every return spans the same interval. Returns `(returns, n_dropped)` |
+| `excess_returns(returns, rf)` | Inner join on dates, then subtracts rf. Returns `(excess, n_dropped)` |
+| `check_adjustment(adj, raw, div)` | On ex-dividend dates, checks adjusted returns against Yahoo's factor P_t/(P_{t−1} − D) (should be ≈0) and against (P_t + D)/P_{t−1} (a few bps apart by convention) |
+| `build_returns(cfg)` | Snapshot (downloaded if missing) → aligned daily excess returns plus a cleaning report |
 
-### `calibrate.py` (planned)
-`estimate_moments(returns, start, end) -> Moments`, the annualized summary table, the correlation matrix, the condition number of Σ, and optionally a Ledoit–Wolf shrinkage estimate.
+### `calibrate.py` (implemented)
+| Function | Purpose |
+|---|---|
+| `Moments` | Frozen dataclass: `mu`, `sigma`, `tickers`, `start`, `end`, `n_obs` |
+| `resolve_window(cfg, name, returns)` | Maps a named window in config.yaml (`data_start` and `data_end` placeholders allowed) to dates |
+| `estimate_moments(returns, start, end)` | Sample mean and covariance (`ddof=1`) over a window |
+| `summary_table(returns, annualization)` | Annualized mean, volatility, Sharpe ratio, skewness, excess kurtosis |
+| `correlation_matrix(returns)`, `condition_number(sigma)` | Diagnostics for the report |
 
 ### `evaluate.py` (planned)
 Allowed to use μ and Σ. Computes average learned weights on a fresh sample, exact and simulated performance, weight distances (L1, L2, per asset), discretization and learning gaps, pseudo-regret, and episodes needed to reach the optimality threshold.

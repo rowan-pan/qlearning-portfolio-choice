@@ -51,12 +51,16 @@ def solve_mv(mu, sigma, gamma, lower: float = 0.0, upper: float = 1.0) -> np.nda
                       "jac": lambda w: np.ones_like(w)}],
         options={"ftol": 1e-15, "maxiter": 1000},
     )
-    if not res.success:
-        raise RuntimeError(f"solve_mv failed: {res.message}")
     w = res.x
     if lo is not None or hi is not None:
         w = np.clip(w, -np.inf if lo is None else lo, np.inf if hi is None else hi)
-    return w / w.sum()
+    w = w / w.sum()
+    # Judge by optimality conditions, not SLSQP's flag: at ftol=1e-15 it can report
+    # "Positive directional derivative" while already at the optimum (seen at gamma=1).
+    resid = kkt_residual(w, mu, sigma, gamma, lower, upper)
+    if resid > 1e-7:
+        raise RuntimeError(f"solve_mv failed (KKT residual {resid:.1e}): {res.message}")
+    return w
 
 
 def kkt_residual(w, mu, sigma, gamma, lower: float = 0.0, upper: float = 1.0,

@@ -9,16 +9,15 @@ from realized returns alone? How big are the discretization and learning gaps?
 
 ## Data
 - SPY, EFA, EEM, IEF, LQD, TIP, GLD, VNQ, DBC (Yahoo adjusted close, daily)
-- Feb 2006 (DBC start) to [TEAM: end date], no later than the last date in the
-  French daily RF file; download date: [date]
-- Prices: yfinance `auto_adjust=[TEAM, suggest True]`; convention verified against
-  raw closes around distribution dates. Raw snapshot saved to data/raw with the
-  download date and yfinance version (Yahoo restates adjusted history).
-- Alignment: [TEAM, suggest inner join: drop any date missing any ticker or RF];
-  report the number of dropped dates
+- Sample: first common price 2006-02-06 (DBC), first return 2006-02-07, last
+  return 2025-12-31; N = 5,007 daily returns. Download date: 2026-11-28 (yfinance 1.8.0)
+- Prices: yfinance `auto_adjust=True`. Verified: on ex-dividend dates, adjusted
+  returns match Yahoo's multiplicative factor P_t / (P_{t−1} − D_t) − 1 to ~1e-6.
+- Raw snapshot (adjusted and unadjusted closes, dividends, RF, meta.json) is
+  committed in data/raw, because Yahoo restates adjusted history.
+- Alignment: drop any date missing any ticker or the RF rate, before computing
+  returns (0 dates dropped in this sample)
 - Simple daily excess returns (Ken French daily risk-free rate, percent → decimal)
-  [TEAM: keep excess or use raw; under full investment this changes w* only
-  through rf's tiny variance]
 - Reporting: annualize with 252 days. Calibration period, N, annualized
   mean/vol/Sharpe, correlation matrix, condition number of Sigma.
 
@@ -95,3 +94,6 @@ discretization gap for 25/20/10/5% analytically, including grids not trained.
 | 2026-11-28 | Added economic convergence criterion and non-convergence rule | Instructions Part IV–V: optimality threshold; statistical vs economic convergence |
 | 2026-11-28 | Added evaluation T, policy, exact objective | Instructions Part V steady-state sample |
 | 2026-11-28 | Added grid-nesting note and Deliverables section | Interpretation of grid comparison; README required |
+| 2026-11-28 | D1: end date 2025-12-31 | Clean calendar-year cut, safely inside the French RF file (which runs to 2026-09-30) |
+| 2026-11-28 | D2–D4: drop dates missing any series; auto_adjust=True; excess returns | Standard defaults; excess vs raw barely moves w* under full investment |
+| 2026-11-28 | D5: commit raw data snapshot | Exact replication without re-downloading |

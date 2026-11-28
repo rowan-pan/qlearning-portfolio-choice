@@ -32,7 +32,7 @@ def test_closed_form_first_order_conditions(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-@pytest.mark.parametrize("gamma", [2.0, 5.0, 10.0])
+@pytest.mark.parametrize("gamma", [1.0, 2.0, 5.0, 10.0, 20.0])
 def test_long_only_feasible_and_kkt(seed, gamma):
     mu, sigma = random_moments(seed)
     w = solve_mv(mu, sigma, gamma)

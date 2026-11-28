@@ -1,0 +1,20 @@
+{
+  "download_date": "2026-11-28",
+  "yfinance_version": "1.8.0",
+  "auto_adjust": true,
+  "start": "2006-02-01",
+  "end": "2025-12-31",
+  "tickers": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "LQD",
+    "TIP",
+    "GLD",
+    "VNQ",
+    "DBC"
+  ],
+  "rf_source": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip",
+  "rf_last_date": "2026-09-30"
+}

@@ -4,11 +4,11 @@
 data:
   tickers: [SPY, EFA, EEM, IEF, LQD, TIP, GLD, VNQ, DBC]
   start: "2006-02-01"          # no earlier than Feb 2006; actual first common date is logged
-  end: null                    # TEAM: bounded by the French daily RF file
+  end: "2025-12-31"            # D1
   frequency: daily
-  auto_adjust: true            # TEAM: confirm (suggested default)
-  missing: drop_any_date       # TEAM: confirm (suggested default)
-  use_excess: true             # TEAM: excess vs raw
+  auto_adjust: true            # D3
+  missing: drop_any_date       # D2
+  use_excess: true             # D4
   rf_source: french_daily
   snapshot_dir: data/raw
   refresh_download: false

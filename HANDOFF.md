@@ -10,9 +10,11 @@ Last updated: 2026-11-28
 |---|---|
 | DESIGN.md | Draft. Open items marked `[TEAM]` (listed in section 2) |
 | config.yaml | Complete except `null` values (= open decisions). Full runs are blocked until they're filled |
-| `qlport/actions.py`, `benchmarks.py`, `environment.py`, `qlearning.py`, `config.py` | Written and tested |
-| `qlport/data.py`, `calibrate.py`, `evaluate.py`, `plots.py`, `experiments.py`, `run_all.py` | Not started |
-| Tests | 60 checks pass. pytest itself still needs installing (`pip install -r requirements.txt`) |
+| `qlport/actions.py`, `benchmarks.py`, `environment.py`, `qlearning.py`, `config.py`, `data.py` | Written and tested |
+| Data | Snapshot downloaded 2026-11-28 and committed in `data/raw`. 5,007 daily excess returns, 2006-02-07 to 2025-12-31, 0 dates dropped. Adjustment convention verified. D1–D5 decided (see DESIGN.md change log) |
+| `qlport/calibrate.py` | Written and tested. Diagnostics run (see RESULTS_LOG); not yet written to `results/` by run_all |
+| `qlport/evaluate.py`, `plots.py`, `experiments.py`, `run_all.py` | Not started |
+| Tests | 81 pass (`pytest -q`) |
 
 Measured speed (synthetic data): about 23 µs per episode on the 20% grid and 57 µs on the 10% grid. That's about 4 minutes per seed per 10 million episodes on the 20% grid.
 
@@ -22,14 +24,9 @@ Each ID matches a `[TEAM]` slot in DESIGN.md and a `null` in config.yaml. "Block
 
 | ID | Decision | Why it matters | Blocks |
 |---|---|---|---|
-| D1 | Data end date | Can't be later than the last date in Ken French's daily risk-free file | Data |
-| D2 | Missing-data rule | Suggested: drop any date missing any ETF or the risk-free rate, and report how many were dropped | Data |
-| D3 | `auto_adjust` setting in yfinance | Suggested: `True`. Must be stated explicitly because the instructions ask us to verify the price-adjustment convention | Data |
-| D4 | Excess or raw returns | Low stakes: weights sum to 1, so the risk-free rate shifts every portfolio's mean by the same amount and barely changes the optimum | Data |
-| D5 | Commit raw data files to the repo? | The repo is public | Data |
-| D6 | γ baseline (currently 5) and robustness values (2, 10) | A low γ may put the long-only optimum in only 1–2 assets, which makes the grid look artificially good. Run the active-asset table first. If γ is picked from that table, write the selection rule down before looking | Benchmarks |
+| D6 | γ baseline (currently 5) and robustness values (2, 10) | Diagnostics (RESULTS_LOG 2026-11-28): γ ≤ 3 holds only SPY + GLD; γ = 5 adds an 11% IEF tilt; γ = 10 holds 3 assets. Six of nine ETFs are never held at γ ≤ 10 | Agent runs |
 | D7 | K, simulated days per episode (currently 20) | Sets reward noise (about σ_p/√K). This matters more than daily vs monthly: 20 monthly draws carry the same information as 420 daily ones | Agent runs |
-| D8 | Training budget per grid | A rough estimate says about 10⁸ episodes on the 20% grid are needed to tell the top portfolios apart. Training the 10% grid at that level is likely infeasible | Agent runs |
+| D8 | Training budget per grid | Diagnostics at γ = 5 and K = 20: about 8×10⁵ visits to separate the best 20% grid portfolio from the second-best (12 bps/yr apart), but only 5 portfolios are within 25 bps/yr. On the 10% grid, separating the top two takes about 8.5×10⁷ visits (1.3 bps/yr apart). How hard this is depends heavily on D12's economic threshold | Agent runs |
 | D9 | β (exploration decay) | Total exploration is about 1/β episodes. Once ε reaches its 0.01 floor, non-greedy portfolios almost never get tried, so β is the effective learning budget. Should β scale with the number of actions? | Agent runs |
 | D10 | Q starting value (currently 0) | Daily rewards are about ±5e-5, so 0 is an arbitrary start. Options: 0, optimistic, or try each portfolio once first | Agent runs |
 | D11 | Tie-breaking | `random` (fresh draw each time) makes the greedy action flip whenever there are ties, which resets the convergence counter. `random_fixed` (one random order per seed) is stable and unbiased. `first` is biased toward low indices | Agent runs |
@@ -42,10 +39,10 @@ Each ID matches a `[TEAM]` slot in DESIGN.md and a `null` in config.yaml. "Block
 
 ## 3. Next steps (in order)
 
-1. Install packages: `pip install -r requirements.txt` (Python 3.10+).
-2. Decide D1–D5, then write `qlport/data.py` and `tests/test_data.py` (offline test data, no network).
-3. Write `qlport/calibrate.py`. Produce the summary statistics, correlation matrix, and condition number of Σ.
-4. Run `active_assets_by_gamma` for γ ∈ {1, 2, 3, 5, 7, 10, 20}, then decide D6.
+1. ~~Install packages~~ (done).
+2. ~~Decide D1–D5; write `data.py` and `test_data.py`~~ (done).
+3. ~~Write `qlport/calibrate.py`~~ (done).
+4. ~~Run the active-asset and grid-gap diagnostics~~ (done, see RESULTS_LOG). Decide D6.
 5. Decide D7–D12, then run the 25% prototype grid to measure runtime and settle D8.
 6. Write `qlport/evaluate.py`, `plots.py`, `experiments.py`, and `run_all.py`.
 7. Decide D13–D15. Run everything and log it in RESULTS_LOG.md.

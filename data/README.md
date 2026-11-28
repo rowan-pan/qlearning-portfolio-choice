@@ -9,4 +9,12 @@
 
 **Sample rules** (see [DESIGN.md](../DESIGN.md)): common sample starting no earlier than February 2006 (DBC inception). Dates are aligned across all nine ETFs and the risk-free rate. The number of dropped dates is reported.
 
-**Not committed (pending a team decision).** Yahoo Finance's terms restrict redistributing its data, so raw price files probably shouldn't go in a public repository. If they're kept out, anyone replicating the results runs the download step themselves.
+**Committed (decision D5).** The snapshot in `raw/` is committed so results replicate exactly without re-downloading. Current snapshot: downloaded 2026-11-28 with yfinance 1.8.0. Returns run 2006-02-07 to 2025-12-31 (5,007 days); no dates were dropped. To refresh, set `data.refresh_download: true` in `config.yaml`. Doing so changes the numbers, so log it in RESULTS_LOG.md.
+
+| File | Contents |
+|---|---|
+| `raw/prices_adjusted.csv` | yfinance `auto_adjust=True` closes (used for returns) |
+| `raw/prices_raw_close.csv` | Unadjusted closes (split-adjusted only), for checking the adjustment |
+| `raw/dividends.csv` | Cash dividends per share |
+| `raw/rf_daily.csv` | Ken French daily risk-free rate, in decimals |
+| `raw/meta.json` | Download date, yfinance version, settings, risk-free source and last date |
