@@ -1,0 +1,17 @@
+# Course material: do not commit (repo is public; source says do not redistribute)
+qlearning_project_original_instructions.pdf
+instructions.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Secrets
+.env
+
+# macOS
+.DS_Store

@@ -1,0 +1,71 @@
+# All parameters live here. `null` = open team decision (see DESIGN.md [TEAM] slots).
+# run_all.py refuses to run while any required value is null.
+
+data:
+  tickers: [SPY, EFA, EEM, IEF, LQD, TIP, GLD, VNQ, DBC]
+  start: "2006-02-01"          # no earlier than Feb 2006; actual first common date is logged
+  end: null                    # TEAM: bounded by the French daily RF file
+  frequency: daily
+  auto_adjust: true            # TEAM: confirm (suggested default)
+  missing: drop_any_date       # TEAM: confirm (suggested default)
+  use_excess: true             # TEAM: excess vs raw
+  rf_source: french_daily
+  snapshot_dir: data/raw
+  refresh_download: false
+
+calibration:
+  windows:
+    full:  [data_start, data_end]
+    early: ["2006-02-01", "2015-12-31"]
+    late:  ["2016-01-01", data_end]
+  baseline_window: full
+  covariance: sample           # robustness option: ledoit_wolf
+  annualization: 252
+
+investor:
+  gamma: 5                     # TEAM: confirm baseline
+  gamma_robustness: [2, 10]
+  gamma_diagnostic: [1, 2, 3, 5, 7, 10, 20]   # active-asset table only
+  lower_bound: 0.0
+  upper_bound: 1.0
+
+actions:
+  steps:
+    prototype: 0.25
+    baseline: 0.20
+    robustness: 0.10
+
+agent:
+  K: 20                        # TEAM: confirm, with rationale
+  discount: 0.0
+  learning_rate: inverse_visits
+  eps0: 1.0
+  beta: null                   # TEAM
+  eps_floor: 0.01
+  q_init: 0.0                  # TEAM: confirm
+  tie_break: null              # TEAM: random | random_fixed | first
+  variance_ddof: 1
+  n_episodes:
+    prototype: null            # TEAM
+    baseline: null
+    robustness: null
+  stop_at_convergence: null    # TEAM
+
+convergence:
+  greedy_unchanged_window: 5000      # TEAM: confirm or scale to |A|
+  economic_threshold_bps_yr: null    # TEAM
+
+evaluation:
+  n_eval_days: null            # TEAM
+  policy: null                 # TEAM: greedy | eps_greedy
+  ma_window: null              # TEAM
+
+seeds:
+  train: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  eval_master: null            # TEAM: must not be in seeds.train
+
+experiments:
+  run_matrix: null             # TEAM
+
+output:
+  results_dir: results
