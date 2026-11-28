@@ -37,6 +37,7 @@ Term project for FNCE 7370 (Fall 2026). The question: can a model-free Q-learnin
 
 | Path | What it holds |
 |---|---|
+| [HANDOFF.md](HANDOFF.md) | **Start here if you're joining:** status, open decisions (D1–D17), next steps, team workflow. |
 | [DESIGN.md](DESIGN.md) | Design decisions and change log. The source of truth. |
 | [config.yaml](config.yaml) | Every parameter. `null` means an open team decision. |
 | [qlport/](qlport/) | The Python package. Module guide in [qlport/README.md](qlport/README.md). |
@@ -49,11 +50,9 @@ Term project for FNCE 7370 (Fall 2026). The question: can a model-free Q-learnin
 
 ## Setup
 
-Requires Python 3.11+.
+Requires Python 3.10+.
 
 ```bash
-conda create -n fnce7370 python=3.11
-conda activate fnce7370
 pip install -r requirements.txt
 ```
 

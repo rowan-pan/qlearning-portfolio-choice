@@ -10,7 +10,7 @@ ask before changing any decision in it.
 - All randomness uses a seeded numpy Generator passed in explicitly.
 
 ## Conventions
-- Python 3.11+; numpy, pandas, scipy, matplotlib, yfinance, pytest.
+- Python 3.10+; numpy, pandas, scipy, matplotlib, yfinance, pytest.
   Ask before adding packages.
 - All parameters in config.yaml. run_all.py reproduces every output.
 - Outputs go to results/; never edit them by hand.
