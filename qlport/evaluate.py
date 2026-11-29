@@ -77,3 +77,31 @@ def moving_average_at(x: np.ndarray, window: int, points: np.ndarray) -> np.ndar
     hi = points + 1
     lo = np.maximum(0, hi - window)
     return (c[hi] - c[lo]) / (hi - lo)
+
+
+def epsilon_schedule(n_episodes: int, eps0: float, beta: float, floor: float) -> np.ndarray:
+    """Vectorized epsilon for episodes 0..n-1; identical to qlearning.epsilon_at (tested)."""
+    return np.maximum(eps0 * np.exp(-beta * np.arange(n_episodes, dtype=float)), floor)
+
+
+def menu_average_bps(values_daily, annualization: int = 252) -> float:
+    """Plain mean of the exact CE of every menu portfolio, in bps/yr."""
+    return float(np.mean(to_bps_yr(values_daily, annualization)))
+
+
+def expected_reward_curve(points: np.ndarray, fav_score_bps: np.ndarray, eps: np.ndarray,
+                          menu_avg_bps: float, window: int) -> np.ndarray:
+    """Epsilon-greedy expected reward, smoothed exactly like ma_reward_bps.
+
+    E[r_t] = (1 - eps_t) * score(favorite before episode t) + eps_t * menu average.
+    The favorite is known at checkpoint episode indices `points` (greedy after that episode's
+    update), so episode t uses the checkpoint favorite with the largest point < t; episodes up to
+    the first checkpoint use the first checkpoint's favorite. Returns the trailing moving average
+    (moving_average_at, same window) evaluated at `points`.
+    """
+    n = len(eps)
+    t = np.arange(n)
+    k = np.clip(np.searchsorted(points, t - 1, side="right") - 1, 0, len(points) - 1)
+    formula = fav_score_bps[k] * (1.0 - eps)
+    formula += eps * menu_avg_bps
+    return moving_average_at(formula, window, points)

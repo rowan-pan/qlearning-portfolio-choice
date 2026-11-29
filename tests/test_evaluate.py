@@ -51,3 +51,38 @@ def test_regret_nondecreasing_and_curves():
     assert np.all(np.diff(reg) >= 0) and reg[-1] == 20.0
     ma = moving_average_at(np.arange(10.0), 4, pts)
     assert np.allclose(ma, [1.0, 3.5, 6.5, 7.5])
+
+
+# ---------- epsilon-greedy reward formula ----------
+def test_epsilon_schedule_matches_agent_function():
+    from qlport.evaluate import epsilon_schedule
+    from qlport.qlearning import epsilon_at
+    eps = epsilon_schedule(50_000, 1.0, 2e-4, 0.01)
+    for t in (0, 1, 777, 12_345, 23_025, 49_999):
+        assert eps[t] == epsilon_at(t, 1.0, 2e-4, 0.01)
+
+
+def test_formula_limits_eps_one_and_zero():
+    from qlport.evaluate import expected_reward_curve
+    pts = np.array([9, 19, 29, 39])
+    fav = np.array([100.0, 200.0, 300.0, 400.0])
+    n = 40
+    # eps = 1: pure random play -> menu average everywhere, any window
+    assert np.allclose(expected_reward_curve(pts, fav, np.ones(n), 37.6, 10), 37.6)
+    # eps = 0: pure greedy -> the favorite's score; with window 1, episode pts[k] uses the favorite
+    # known before it, i.e. checkpoint k-1 (first checkpoint for k = 0)
+    out = expected_reward_curve(pts, fav, np.zeros(n), 37.6, 1)
+    assert np.allclose(out, [100.0, 100.0, 200.0, 300.0])
+    # constant favorite, eps = 0: equals its score for any window
+    assert np.allclose(expected_reward_curve(pts, np.full(4, 250.0), np.zeros(n), 37.6, 15), 250.0)
+
+
+def test_menu_average_uses_the_exact_action_values():
+    from qlport.actions import simplex_grid
+    from qlport.benchmarks import mv_objective
+    from qlport.evaluate import menu_average_bps
+    mu, sigma = random_moments(0)
+    grid = simplex_grid(9, 0.25)
+    vals = mv_objective(grid, mu, sigma, 5.0)
+    assert np.isclose(menu_average_bps(vals), np.mean(vals) * 252 * 1e4)
+    assert np.isclose(menu_average_bps(vals), np.mean([mv_objective(w, mu, sigma, 5.0) for w in grid]) * 252e4)

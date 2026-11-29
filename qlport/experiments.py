@@ -21,9 +21,10 @@ from qlport.actions import simplex_grid
 from qlport.benchmarks import mv_objective, solve_mv
 from qlport.calibrate import estimate_moments, resolve_window
 from qlport.environment import GaussianEnv, make_reward_fn
-from qlport.evaluate import (action_rank, cumulative_regret, econ_convergence,
-                             exact_performance, moving_average_at, simulated_performance,
-                             thin_points, to_bps_yr, weight_distances)
+from qlport.evaluate import (action_rank, cumulative_regret, econ_convergence, epsilon_schedule,
+                             exact_performance, expected_reward_curve, menu_average_bps,
+                             moving_average_at, simulated_performance, thin_points, to_bps_yr,
+                             weight_distances)
 from qlport.qlearning import AgentConfig, train
 
 
@@ -196,6 +197,55 @@ def lockin_table(cfg: dict, returns: pd.DataFrame, runs: pd.DataFrame, runs_dir)
                 "share_last10pct_within": float((late <= thr).mean()),
             })
     return pd.DataFrame(rows)
+
+
+def formula_check(cfg: dict, returns: pd.DataFrame, runs: pd.DataFrame, runs_dir, tables_dir=None) -> dict | None:
+    """Realized moving-average reward vs the epsilon-greedy formula, from saved runs (no retraining).
+
+    E[r_t] = (1 - eps_t) * score(favorite) + eps_t * menu average, smoothed with the same
+    moving_average_at window as ma_reward_bps; seeds aggregated with the mean (the formula is linear).
+    Writes tables/formula_check.json when tables_dir is given.
+    """
+    fc = cfg["evaluation"].get("formula_check")
+    if not fc:
+        return None
+    spec = next((s for s in cfg["experiments"]["run_matrix"] if s["name"] == fc["spec"]), None)
+    if spec is None:
+        return None
+    seeds = [s for s in cfg["seeds"]["train"] if run_file(runs_dir, spec["name"], s).exists()]
+    if not seeds:
+        return None
+    m = spec_moments(spec, cfg, returns)
+    b = spec_benchmarks(spec, cfg, m.mu, m.sigma)
+    ann, window = cfg["calibration"]["annualization"], cfg["evaluation"]["ma_window"]
+    ac = agent_config(cfg)
+    eps = epsilon_schedule(ac.n_episodes, ac.eps0, ac.beta, ac.eps_floor)
+    menu = menu_average_bps(b["values"], ann)
+    best = float(to_bps_yr(b["values"][b["best"]], ann))
+    fav, formula, realized = [], [], []
+    for s in seeds:
+        with np.load(run_file(runs_dir, spec["name"], s)) as z:
+            pts = z["episode"] - 1
+            score = best - z["greedy_gap_bps"]
+            realized.append(z["ma_reward_bps"])
+        fav.append(score)
+        formula.append(expected_reward_curve(pts, score, eps, menu, window))
+    fav, formula, realized = np.array(fav), np.array(formula), np.array(realized)   # (n_seeds, n_points)
+    realized_min, realized_max = realized.min(0), realized.max(0)
+    fav, formula, realized = fav.mean(0), formula.mean(0), realized.mean(0)
+    ep = pts + 1
+    after = ep >= fc["gap_from_episode"]
+    gap = realized - formula
+    out = {"spec": spec["name"], "n_seeds": len(seeds), "menu_average_bps": menu, "best_menu_bps": best,
+           "gap_from_episode": int(fc["gap_from_episode"]),
+           "max_abs_gap_bps": float(np.abs(gap[after]).max()), "mean_abs_gap_bps": float(np.abs(gap[after]).mean()),
+           "mean_signed_gap_bps": float(gap[after].mean())}
+    if tables_dir is not None:
+        Path(tables_dir).mkdir(parents=True, exist_ok=True)
+        (Path(tables_dir) / "formula_check.json").write_text(json.dumps(out, indent=2))
+    out.update({"episode": ep, "favorite_mean": fav, "formula_mean": formula, "realized_mean": realized,
+                "realized_min": realized_min, "realized_max": realized_max})
+    return out
 
 
 def weight_differences(weights: pd.DataFrame, tickers) -> pd.DataFrame:

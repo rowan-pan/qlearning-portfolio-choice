@@ -1,0 +1,10 @@
+{
+  "spec": "baseline",
+  "n_seeds": 10,
+  "menu_average_bps": 37.603582285866544,
+  "best_menu_bps": 557.3051655594853,
+  "gap_from_episode": 100000,
+  "max_abs_gap_bps": 14.877040989153045,
+  "mean_abs_gap_bps": 3.368830272066951,
+  "mean_signed_gap_bps": -0.28585191607477106
+}

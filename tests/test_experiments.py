@@ -123,3 +123,22 @@ def test_belief_animation_writes_gif(tmp_path):
     from qlport.animate import make_favorite_gif
     fav = make_favorite_gif(cfg, tmp_path, r, runs)
     assert len(fav) == 1 and fav[0].name == "favorite_path_seed1.gif" and Image.open(fav[0]).n_frames >= 2
+
+
+def test_formula_check_deterministic_and_written(tmp_path):
+    import json
+    from qlport.experiments import formula_check
+    from qlport.plots import _style, fig_ma_reward_vs_formula
+    cfg, r = _tiny_cfg(), _returns()
+    cfg["evaluation"]["formula_check"] = {"spec": "tiny", "gap_from_episode": 500}
+    runs = run_matrix(cfg, r, tmp_path, log=lambda s: None)
+    a = formula_check(cfg, r, runs, tmp_path / "runs", tmp_path / "tables")
+    b = formula_check(cfg, r, runs, tmp_path / "runs")
+    for k in ("formula_mean", "realized_mean", "favorite_mean"):
+        assert np.array_equal(a[k], b[k])
+    meta = json.loads((tmp_path / "tables" / "formula_check.json").read_text())
+    assert meta["n_seeds"] == 2 and np.isclose(meta["max_abs_gap_bps"], a["max_abs_gap_bps"])
+    _style()
+    (tmp_path / "figures").mkdir()
+    fig_ma_reward_vs_formula(cfg, r, runs, tmp_path / "runs", tmp_path / "tables", tmp_path / "figures")
+    assert (tmp_path / "figures" / "ma_reward_vs_formula_tiny.png").exists()

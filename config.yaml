@@ -57,6 +57,9 @@ evaluation:
   policy: greedy
   thin_every: 10000            # store learning curves every 10k episodes
   ma_window: 100000            # moving-average window for reward curves
+  formula_check:               # figure ma_reward_vs_formula: realized reward vs epsilon-greedy formula
+    spec: baseline
+    gap_from_episode: 100000   # report |realized - formula| from this episode on
   belief_trace:                # re-run these seeds with Q snapshots (figure: belief_trace)
     spec: baseline
     seeds: [0, 1]              # first two training seeds

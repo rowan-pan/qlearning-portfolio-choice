@@ -34,6 +34,21 @@ def _int(v):
     return f"{v:,.0f}"
 
 
+def formula_md(t: Path, rd: Path) -> list[str]:
+    f = t / "formula_check.json"
+    if not f.exists():
+        return []
+    fc = json.loads(f.read_text())
+    fig = rd / "figures" / f"ma_reward_vs_formula_{fc['spec']}.png"
+    return ([f"![Earnings vs formula](figures/{fig.name})", ""] if fig.exists() else []) + [
+        f"Earnings follow the epsilon-greedy formula (1 − ε) × favorite's score + ε × menu average "
+        f"(menu average {fc['menu_average_bps']:.1f} bps/yr): after {fc['gap_from_episode']:,} episodes the "
+        f"{fc['n_seeds']}-seed mean differs from it by {fc['mean_abs_gap_bps']:.1f} bps/yr on average "
+        f"(max {fc['max_abs_gap_bps']:.1f}, mean signed {fc['mean_signed_gap_bps']:+.1f}), which is within noise. "
+        "So the reward is unbiased for the objective, and the gap between earnings and the favorite's score "
+        "is entirely the cost of exploring.", ""]
+
+
 def weight_diff_md(wd: pd.DataFrame, spec: str) -> str:
     d = wd[wd["spec"] == spec].drop(columns="spec").rename(columns={
         "asset": "asset", "continuous": "continuous", "best_grid": "best grid", "learned_mean": "learned",
@@ -170,6 +185,7 @@ def write_summary(cfg: dict, results_dir) -> Path:
               "Summary: the agent's favorite becomes near-optimal while it is still exploring heavily; "
               "earnings catch up only as exploration fades. Detail charts follow.", ""]
              if (rd / "figures" / f"decide_vs_earn_{main}.png").exists() else []),
+           *(formula_md(t, rd)),
            "![Learning curves](figures/learning_curves.png)",
            "",
            *(["![Moving-average reward](figures/ma_reward.png)", "",

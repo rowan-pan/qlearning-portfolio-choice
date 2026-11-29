@@ -269,6 +269,63 @@ def fig_decide_vs_earn(cfg, runs_dir, runs: pd.DataFrame, spec, out_dir):
     _save(fig, out_dir, f"decide_vs_earn_{spec}")
 
 
+def fig_ma_reward_vs_formula(cfg, returns, runs: pd.DataFrame, runs_dir, tables_dir, out_dir):
+    """Realized moving-average reward vs the epsilon-greedy formula (mean of seeds)."""
+    from qlport.experiments import agent_config, formula_check
+    fc = formula_check(cfg, returns, runs, runs_dir, tables_dir)
+    if fc is None:
+        return None
+    ep = fc["episode"]
+    ac = agent_config(cfg)
+    eps = lambda e: np.maximum(ac.eps0 * np.exp(-ac.beta * np.asarray(e, float)), ac.eps_floor)  # noqa: E731
+    e_half, e_tenth = np.log(ac.eps0 / 0.5) / ac.beta, np.log(ac.eps0 / 0.1) / ac.beta
+    best, menu = fc["best_menu_bps"], fc["menu_average_bps"]
+
+    fig = plt.figure(figsize=(10.5, 7.0))
+    gs = fig.add_gridspec(2, 1, height_ratios=[1, 3.6], hspace=0.08, bottom=0.2)
+    top = fig.add_subplot(gs[0])
+    ax = fig.add_subplot(gs[1], sharex=top)
+    x0, x1 = ep[0], ep[-1] * 1.05
+    bands = [(x0, e_half, "#eef3fb", "EXPLORE\nε > 50%"), (e_half, e_tenth, "#f3f1ec", "SHIFT\nε 50% → 10%"),
+             (e_tenth, x1, "#fbefe4", "EXPLOIT\nε < 10%")]
+    for a_ in (top, ax):
+        for lo, hi, c, _ in bands:
+            a_.axvspan(lo, hi, color=c, lw=0, zorder=0)
+    for lo, hi, _, lab in bands:
+        top.text(np.sqrt(lo * hi), 1.04, lab, transform=top.get_xaxis_transform(), ha="center", va="bottom",
+                 fontsize=9, fontweight="bold", color=INK, linespacing=1.1)
+    top.plot(ep, eps(ep) * 100, color=INK, lw=1.8)
+    top.set_ylim(0, 105)
+    top.set_yticks([0, 50, 100])
+    top.set_ylabel("Random tries\n(ε, %)", fontsize=9)
+    top.tick_params(labelbottom=False)
+
+    ax.plot(ep, fc["favorite_mean"], color=BLUE, lw=1.8, label="Score of its current favorite (mean of seeds)")
+    ax.fill_between(ep, fc["realized_min"], fc["realized_max"], color=ORANGE, alpha=0.15, lw=0)
+    ax.plot(ep, fc["realized_mean"], color=ORANGE, lw=1.8,
+            label=f"What it actually earns: {cfg['evaluation']['ma_window']:,}-episode moving average "
+                  f"(mean of seeds; seed range shaded)")
+    ax.plot(ep, fc["formula_mean"], color=INK2, lw=1.6, ls="--",
+            label="Formula: (1 − ε) × favorite's score + ε × menu average (same smoothing)")
+    for y, lab in ((best, f"Best menu portfolio ({best:.0f})"), (menu, f"Menu average ({menu:.0f})")):
+        ax.axhline(y, color=INK, lw=0.9, ls=":")
+        ax.text(x0 * 1.1, y + 10, lab, fontsize=9, color=INK)
+    ax.set_xscale("log")
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(min(0, menu - 40), best * 1.15)
+    ax.set_xlabel("Training episode (log scale)")
+    ax.set_ylabel("Certainty equivalent (bps/yr)")
+    ax.legend(fontsize=8.6, loc="upper left", bbox_to_anchor=(-0.08, -0.13), ncol=1)
+    ax.text(-0.08, -0.32,
+            f"After {fc['gap_from_episode']:,} episodes, earnings minus formula: max |gap| "
+            f"{fc['max_abs_gap_bps']:.1f}, mean |gap| {fc['mean_abs_gap_bps']:.1f}, mean signed gap "
+            f"{fc['mean_signed_gap_bps']:+.1f} bps/yr ({fc['n_seeds']} seeds).\nEarly favorites below the axis are cut off.",
+            transform=ax.transAxes, fontsize=8.5, color=INK2, va="top")
+    top.set_title("What it earns matches the explore/exploit formula", pad=34)
+    _save(fig, out_dir, f"ma_reward_vs_formula_{fc['spec']}")
+    return fc
+
+
 def fig_regret(runs_dir, out_dir):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
     for spec, c in _grid_specs(runs_dir).items():
@@ -667,6 +724,7 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     fig_correlation(tables, out)
     fig_ma_reward(cfg, runs_dir, runs, out)
     fig_decide_vs_earn(cfg, runs_dir, runs, main, out)
+    fig_ma_reward_vs_formula(cfg, returns, runs, runs_dir, tables, out)
     fig_learning_curves(runs_dir, cfg["convergence"]["economic_threshold_bps_yr"], out)
     fig_regret(runs_dir, out)
     fig_convergence(runs, specs, cfg["agent"]["n_episodes"], out)

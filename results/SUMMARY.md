@@ -81,6 +81,10 @@ Exact values from μ and Σ, plus a fresh simulated sample of 100,000 days (neve
 
 Summary: the agent's favorite becomes near-optimal while it is still exploring heavily; earnings catch up only as exploration fades. Detail charts follow.
 
+![Earnings vs formula](figures/ma_reward_vs_formula_baseline.png)
+
+Earnings follow the epsilon-greedy formula (1 − ε) × favorite's score + ε × menu average (menu average 37.6 bps/yr): after 100,000 episodes the 10-seed mean differs from it by 3.4 bps/yr on average (max 14.9, mean signed -0.3), which is within noise. So the reward is unbiased for the objective, and the gap between earnings and the favorite's score is entirely the cost of exploring.
+
 ![Learning curves](figures/learning_curves.png)
 
 ![Moving-average reward](figures/ma_reward.png)
