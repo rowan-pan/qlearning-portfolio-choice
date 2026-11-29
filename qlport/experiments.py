@@ -250,8 +250,20 @@ def trace_one(job: tuple) -> str:
         visits_arms=res.visits[arms],
         greedy_q_bps=to_bps_yr(snaps[np.arange(len(snaps)), greedy_idx].astype(float), ann),
         greedy_true_bps=to_bps_yr(v[greedy_idx], ann),
-        best=b["best"], final=final, cont_bps=to_bps_yr(b["v_star"], ann))
+        best=b["best"], final=final, cont_bps=to_bps_yr(b["v_star"], ann),
+        # every change of favorite: favorite after episode change_ep[i] (1-based) is change_arm[i]
+        change_ep=np.concatenate([[1], np.flatnonzero(np.diff(res.greedy_history)) + 2]),
+        change_arm=res.greedy_history[np.concatenate([[0], np.flatnonzero(np.diff(res.greedy_history)) + 1])],
+        n_episodes=len(res.greedy_history))
     return f"{spec['name']} seed {seed}"
+
+
+def _trace_current(path: Path) -> bool:
+    """Reusable only if the trace exists and has the current fields."""
+    if not path.exists():
+        return False
+    with np.load(path) as z:
+        return "change_ep" in z.files
 
 
 def trace_beliefs(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = False, log=print) -> None:
@@ -263,7 +275,7 @@ def trace_beliefs(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = F
     spec = next(s for s in cfg["experiments"]["run_matrix"] if s["name"] == tr["spec"])
     m = spec_moments(spec, cfg, returns)
     jobs = [(spec, int(sd), cfg, m.mu, m.sigma, str(runs_dir)) for sd in tr["seeds"]
-            if not (reuse and trace_file(runs_dir, spec["name"], int(sd)).exists())]
+            if not (reuse and _trace_current(trace_file(runs_dir, spec["name"], int(sd))))]
     log(f"belief traces: {len(tr['seeds']) - len(jobs)} reused, {len(jobs)} to run")
     if len(jobs) > 1 and int(cfg["experiments"].get("n_workers", 1)) > 1:
         with get_context("spawn").Pool(min(len(jobs), int(cfg["experiments"]["n_workers"]))) as pool:

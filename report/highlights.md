@@ -35,11 +35,12 @@ The agent captures **97% of the gain over equal weight**. It picks the right ass
 
 ![Agent's guesses vs the truth over training](../results/figures/belief_trace.png)
 
-*How to read:* dashed lines are the true values of the true best portfolio (blue), the true runner-up (green), and the agent's final pick on seed 0 (orange). The agent never sees these values. Solid lines in the same colors are the agent's running guesses: each portfolio's average reward so far. The thin black line is the agent's guess for whichever portfolio is its current favorite.
+*How to read:* dashed lines are the true values of the true best portfolio (blue), the true runner-up (green), and the agent's final pick on seed 0 (orange). The agent never sees these values. Solid lines in the same colors are the agent's running guesses: each portfolio's average reward so far. The thin black line is the agent's guess for whichever portfolio is its current favorite. The strip under each panel shows *which* portfolio is the favorite at every moment, in the same colors, with gray for any other portfolio.
 
 - **Early on, the agent's favorite is always overrated.** The black line starts far above every dashed line, because among hundreds of noisy averages the highest one is usually high by luck. Playing that favorite repeatedly averages the luck out, and the black line falls onto the truth.
 - **Seed 0 (left):** around 500,000 episodes, while the agent was still exploring heavily, the true best portfolio (blue) had a run of bad draws. Its guess fell to about 300 against a true 557 and never recovered: once exploration winds down, the agent almost never tries it again. The final pick (orange) is played 17.7 million times, and its guess lands exactly on its dashed line, 24 bps/yr below the best.
-- **Seed 1 (right):** same mechanism, opposite luck. The true best's guess stayed high enough to win, then converged onto the truth. Here the runner-up (green) is the one left underrated.
+- **Seed 1 (right):** same mechanism, opposite luck. From about 600,000 to 2.5 million episodes the favorite was the #3 portfolio, SPY 40 / LQD 20 / GLD 40 (gray in the strip), a near-copy of the best with LQD in place of IEF. Exploration was still active then (ε ≈ 0.3), so the true best kept getting sampled; its guess overtook, and it stayed the favorite. Here the runner-up (green) is the one left underrated.
+- **The strip shows when the agent commits:** about 600,000 episodes on seed 0 and 2.5 million on seed 1, then essentially no further change. After ε reaches its floor, the favorite changed only 20 and 14 times, each a takeover too brief to see.
 
 The same picture across all seeds, at the end of training: [beliefs_baseline.png](../results/figures/beliefs_baseline.png).
 

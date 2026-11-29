@@ -16,10 +16,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullFormatter, ScalarFormatter  # noqa: E402
 
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+STRIP_OTHER = "#d4d4d4"
 SEQ = LinearSegmentedColormap.from_list("blue", ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"])
 GRID_COLORS = {"grid_25pct": BLUE, "baseline": ORANGE, "grid_10pct": AQUA}
 GRID_LABELS = {"grid_25pct": "25% grid (495)", "baseline": "20% grid (1,287)", "grid_10pct": "10% grid (43,758)"}
@@ -318,9 +320,15 @@ def fig_belief_trace(cfg, runs_dir, out_dir, runs: pd.DataFrame | None = None):
     files = [f for f in files if f.exists()]
     if not files:
         return
-    fig, axes = plt.subplots(1, len(files), figsize=(6.2 * len(files), 4.8), sharey=True, squeeze=False)
+    n = len(files)
+    fig = plt.figure(figsize=(6.2 * n, 5.9))
+    gs = fig.add_gridspec(2, n, height_ratios=[1, 0.075], hspace=0.2)
     floor_at = cfg["agent"]["eps_floor_at_fraction"] * cfg["agent"]["n_episodes"]
-    for ax, f in zip(axes[0], files):
+    ax0 = None
+    for col, f in enumerate(files):
+        ax = fig.add_subplot(gs[0, col], sharey=ax0)
+        strip = fig.add_subplot(gs[1, col], sharex=ax)
+        ax0 = ax0 or ax
         with np.load(f) as z:
             d = {k: z[k] for k in z.files}
         ep, arms, best, final = d["episode"], list(d["arms"]), int(d["best"]), int(d["final"])
@@ -344,19 +352,42 @@ def fig_belief_trace(cfg, runs_dir, out_dir, runs: pd.DataFrame | None = None):
             ax.plot(ep, d["q_arms_bps"][:, i], color=c, lw=1.8,
                     label=f"{lab}: estimate ({int(d['visits_arms'][i]):,} visits)")
             ax.axhline(d["true_arms_bps"][i], color=c, lw=1.2, ls="--")
-        ax.axvline(floor_at, color=AXIS, lw=1)
+        for a_ in (ax, strip):
+            a_.axvline(floor_at, color=AXIS, lw=1)
         ax.text(floor_at, top + 280, " ε hits 1% floor", fontsize=8.5, color=INK2, va="top")
         ax.set_xscale("log")
         ax.set_xlim(3e4, ep.max() * 1.3)
         ax.set_ylim(top - 250, top + 300)
-        ax.set_xlabel("Training episode (log scale)")
+        ax.tick_params(labelbottom=False)
+        if col == 0:
+            ax.set_ylabel("Certainty equivalent (bps/yr)\nsolid = agent's estimate, dashed = truth")
+        else:
+            ax.tick_params(labelleft=False)
         ax.set_title(f"Seed {seed}: " + ("found the best portfolio" if final == best else "missed it"),
                      fontsize=11)
-        ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=1)
-    axes[0][0].set_ylabel("Certainty equivalent (bps/yr)\nsolid = agent's estimate, dashed = truth")
+        # favorite strip: who is the favorite at every moment
+        if "change_ep" in d:
+            ce, ca = d["change_ep"], d["change_arm"]
+            ends = np.append(ce[1:], int(d["n_episodes"]) + 1)
+            colors = {a: c for a, c, _ in series}
+            for c in set(colors.values()) | {STRIP_OTHER}:
+                m = np.array([colors.get(int(a), STRIP_OTHER) == c for a in ca])
+                if m.any():
+                    strip.broken_barh(list(zip(ce[m], ends[m] - ce[m])), (0, 1), color=c, lw=0)
+            late = int((ce > floor_at).sum())
+            strip.text(1.0, 1.2, f"favorite changed {len(ce) - 1:,} times; {late:,} after the ε floor",
+                       transform=strip.transAxes, ha="right", fontsize=8, color=INK2)
+        strip.set_ylim(0, 1)
+        strip.set_yticks([])
+        strip.grid(False)
+        strip.set_ylabel("favorite", rotation=0, ha="right", va="center", fontsize=8.5)
+        strip.set_xlabel("Training episode (log scale)")
+        h, lab = ax.get_legend_handles_labels()
+        h.append(Patch(color=STRIP_OTHER))
+        lab.append("Strip: current favorite (line colors; gray = any other portfolio)")
+        strip.legend(h, lab, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -1.9), ncol=1)
     fig.suptitle("What the agent is guessing vs the truth over training "
                  f"({SPEC_LABELS.get(tr['spec'], tr['spec'])})", x=0.01, ha="left", fontweight="bold")
-    fig.tight_layout()
     _save(fig, out_dir, "belief_trace")
 
 

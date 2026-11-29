@@ -84,6 +84,15 @@ def test_belief_trace_reproduces_saved_run(tmp_path):
         assert int(z["final"]) == int(runs.loc[runs["seed"] == 0, "final_action"].iloc[0])
         assert z["q_arms_bps"].shape == (len(z["episode"]), len(z["arms"]))
         assert np.allclose(z["true_arms_bps"][0], z["true_arms_bps"].max())
+        # change points rebuild the favorite at every checkpoint
+        ce, ca, ep = z["change_ep"], z["change_arm"], z["episode"]
+        assert ce[0] == 1 and (np.diff(ce) > 0).all() and int(ca[-1]) == int(z["final"])
+        fav = ca[np.searchsorted(ce, ep, side="right") - 1]
+        from qlport.experiments import spec_benchmarks, spec_moments
+        from qlport.evaluate import to_bps_yr
+        m = spec_moments(cfg["experiments"]["run_matrix"][0], cfg, r)
+        b = spec_benchmarks(cfg["experiments"]["run_matrix"][0], cfg, m.mu, m.sigma)
+        assert np.allclose(to_bps_yr(b["values"][fav]), z["greedy_true_bps"])
     _style()
     (tmp_path / "figures").mkdir()
     fig_belief_trace(cfg, tmp_path / "runs", tmp_path / "figures")
