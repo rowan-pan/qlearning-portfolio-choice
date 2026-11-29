@@ -309,27 +309,11 @@ def fig_ma_reward_vs_formula(cfg, returns, runs: pd.DataFrame, runs_dir, tables_
             label="Formula: (1 − ε) × favorite's score + ε × menu average (same smoothing)")
     # the gap between the favorite's score and earnings is the cost of exploring
     fav_m, real_m = fc["favorite_mean"], fc["realized_mean"]
-    ax.fill_between(ep, real_m, fav_m, where=fav_m > real_m, color=INK2, alpha=0.10, lw=0, zorder=1,
-                    label="Gap = cost of exploring: ε × (favorite's score − menu average)")
+    ax.fill_between(ep, real_m, fav_m, where=fav_m > real_m, color=INK2, alpha=0.12, lw=0, zorder=1,
+                    label="Cost of exploring")
     i1 = int(np.searchsorted(ep, 1e6)) if ep[-1] >= 1e6 else len(ep) // 2
-    e1, f1, r1 = ep[i1], fav_m[i1], real_m[i1]
-    eps1 = float(eps(e1))
-    ax.annotate("", xy=(e1, f1), xytext=(e1, r1), zorder=6,
-                arrowprops=dict(arrowstyle="<->", color=INK, lw=1.3, shrinkA=0, shrinkB=0))
-    ax.annotate(f"At {e1 / 1e6:g}M episodes, {eps1:.0%} of tries are random\n"
-                f"(random portfolios average {menu:.0f}), so the cost is\n"
-                f"≈ {eps1:.0%} × ({f1:.0f} − {menu:.0f}) ≈ {eps1 * (f1 - menu):.0f} bps/yr\n"
-                f"(actual gap {f1 - r1:.0f}: earnings are a trailing average)",
-                xy=(e1, (f1 + r1) / 2), xytext=(ep[0] * 1.12, best * 0.62), fontsize=9.3, color=INK, zorder=7,
-                va="center", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8),
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="none", alpha=0.92))
-    e_floor = ac.eps_floor
-    f_end = float(np.mean(fav_m[-50:]))
-    ax.annotate(f"At the {e_floor:.0%} floor: ≈ {e_floor:.0%} × ({f_end:.0f} − {menu:.0f}) "
-                f"≈ {e_floor * (f_end - menu):.0f} bps/yr",
-                xy=(ep[-60], real_m[-60]), xytext=(ep[-1] / 1.6, best * 1.08), fontsize=9.3, color=INK, zorder=7,
-                ha="right", va="center", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8),
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="none", alpha=0.92))
+    ax.text(ep[i1], (fav_m[i1] + real_m[i1]) / 2, "Cost of exploring", fontsize=11, fontweight="bold",
+            color=INK, ha="center", va="center", zorder=7)
     for y, lab in ((best, f"Best menu portfolio ({best:.0f})"), (menu, f"Menu average ({menu:.0f})")):
         ax.axhline(y, color=INK, lw=0.9, ls=":")
         ax.text(x0 * 1.1, y + 10, lab, fontsize=9, color=INK)
