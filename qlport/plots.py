@@ -22,6 +22,7 @@ from matplotlib.ticker import FixedLocator, NullFormatter, ScalarFormatter  # no
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 STRIP_OTHER = "#d4d4d4"
+DIV = LinearSegmentedColormap.from_list("div", ["#ec4647", "#efefef", "#257de0"])  # red-gray-blue
 SEQ = LinearSegmentedColormap.from_list("blue", ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"])
 GRID_COLORS = {"grid_25pct": BLUE, "baseline": ORANGE, "grid_10pct": AQUA}
 GRID_LABELS = {"grid_25pct": "25% grid (495)", "baseline": "20% grid (1,287)", "grid_10pct": "10% grid (43,758)"}
@@ -64,22 +65,51 @@ def fig_weights(weights: pd.DataFrame, runs: pd.DataFrame, spec: str, tickers, o
     seeds = runs[runs["spec"] == spec][[f"w_{t}" for t in tickers]].to_numpy()
     x = np.arange(len(tickers))
     bw = 0.26
-    fig, ax = plt.subplots(figsize=(10, 4.2))
+    fig, (ax, ax2) = plt.subplots(2, 1, figsize=(10, 6.6), sharex=True,
+                                  gridspec_kw={"height_ratios": [1, 0.55], "hspace": 0.35})
     series = [("continuous", "Continuous optimum", BLUE), ("best_grid", "Best grid portfolio", ORANGE),
-              ("learned_mean", "Learned (mean of 10 seeds)", AQUA)]
+              ("learned_mean", f"Learned (mean of {len(seeds)} seeds)", AQUA)]
     for i, (key, label, c) in enumerate(series):
         ax.bar(x + (i - 1) * bw, w.loc[key, list(tickers)].to_numpy(float), bw - 0.03, color=c, label=label)
     ax.vlines(x + bw, seeds.min(0), seeds.max(0), color=INK, lw=1.2, label="Learned: seed range")
-    ax.set_xticks(x, tickers)
     ax.set_ylabel("Portfolio weight")
     ax.set_ylim(0, 1)
     ax.grid(axis="x", visible=False)
     h, lab = ax.get_legend_handles_labels()
-    order = [lab.index(s[1]) for s in series] + [lab.index("Learned: seed range")]
+    order = [lab.index(s_[1]) for s_ in series] + [lab.index("Learned: seed range")]
     ax.legend([h[i] for i in order], [lab[i] for i in order], ncol=4, loc="upper center",
               bbox_to_anchor=(0.5, 1.13), fontsize=9)
     ax.set_title(f"Portfolio weights: {SPEC_LABELS.get(spec, spec)}", pad=34)
+    # absolute weight differences by asset (learned mean vs each benchmark)
+    lm = w.loc["learned_mean", list(tickers)].to_numpy(float)
+    for i, (key, label, c) in enumerate(series[:2]):
+        ref = w.loc[key, list(tickers)].to_numpy(float)
+        d = np.abs(lm - ref)
+        ax2.bar(x + (i - 0.5) * bw, d, bw - 0.03, color=c,
+                label=f"vs {label.lower()}  (L1 {d.sum():.2f}, L2 {np.sqrt((d ** 2).sum()):.2f})")
+    ax2.set_xticks(x, tickers)
+    ax2.set_ylabel("|learned − benchmark|")
+    ax2.grid(axis="x", visible=False)
+    ax2.legend(fontsize=9, loc="upper right")
+    ax2.set_title("Absolute weight difference by asset (learned mean vs each benchmark)", fontsize=11)
     _save(fig, out_dir, f"weights_{spec}")
+
+
+def fig_correlation(tables_dir, out_dir):
+    c = pd.read_csv(Path(tables_dir) / "correlation_full.csv", index_col=0)
+    fig, ax = plt.subplots(figsize=(6.6, 5.6))
+    im = ax.imshow(c.to_numpy(), cmap=DIV, vmin=-1, vmax=1)
+    for (i, j), v in np.ndenumerate(c.to_numpy()):
+        ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=8,
+                color="white" if abs(v) > 0.6 else INK)
+    ax.set_xticks(range(len(c)), c.columns)
+    ax.set_yticks(range(len(c)), c.index)
+    ax.grid(False)
+    cb = fig.colorbar(im, ax=ax, pad=0.02, shrink=0.85)
+    cb.set_label("Correlation of daily excess returns", color=INK2)
+    cb.outline.set_visible(False)
+    ax.set_title("Correlation matrix (full sample)")
+    _save(fig, out_dir, "correlation")
 
 
 def fig_gap_decomposition(runs: pd.DataFrame, specs, out_dir):
@@ -123,6 +153,33 @@ def fig_learning_curves(runs_dir, threshold, out_dir):
     ax.legend(fontsize=9, loc="lower left")
     ax.set_title("Learning curves: gap of the agent's current pick")
     _save(fig, out_dir, "learning_curves")
+
+
+def fig_ma_reward(cfg, runs_dir, runs: pd.DataFrame, out_dir):
+    """Moving-average realized reward (what the agent experiences) vs the true CE benchmarks."""
+    specs = _grid_specs(runs_dir)
+    if not specs:
+        return
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    for spec, c in specs.items():
+        ep, y = _curves(runs_dir, spec, "ma_reward_bps")
+        ax.fill_between(ep, y.min(0), y.max(0), color=c, alpha=0.15, lw=0)
+        ax.plot(ep, np.median(y, 0), color=c, lw=1.6, label=GRID_LABELS[spec] + ": median, seed range shaded")
+        r = runs[runs["spec"] == spec]
+        ax.axhline(r["best_grid_ce_bps"].iloc[0], color=c, lw=1, ls=":")
+    cont = runs.loc[runs["spec"].isin(specs), "cont_ce_bps"].iloc[0]
+    ax.axhline(cont, color=INK, lw=1, ls="--", label=f"Continuous optimum CE ({cont:.0f})")
+    ax.plot([], [], color=INK2, lw=1, ls=":", label="Best grid portfolio CE (dotted, grid color)")
+    floor_at = cfg["agent"]["eps_floor_at_fraction"] * cfg["agent"]["n_episodes"]
+    ax.axvline(floor_at, color=AXIS, lw=1)
+    ax.text(floor_at, cont * 1.12, " ε hits 1% floor", fontsize=8.5, color=INK2)
+    ax.set_xscale("log")
+    ax.set_ylim(min(0, np.nanmin(y)) - 20, cont * 1.18)
+    ax.set_xlabel("Training episode (log scale)")
+    ax.set_ylabel("Moving-average realized reward (bps/yr)")
+    ax.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0.0, 0.76))
+    ax.set_title(f"Learning curve: moving-average reward ({cfg['evaluation']['ma_window']:,}-episode window)")
+    _save(fig, out_dir, "ma_reward")
 
 
 def fig_regret(runs_dir, out_dir):
@@ -408,6 +465,8 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     main = "baseline" if "baseline" in specs else specs[0]
     fig_weights(weights, runs, main, tickers, out)
     fig_gap_decomposition(runs, specs, out)
+    fig_correlation(tables, out)
+    fig_ma_reward(cfg, runs_dir, runs, out)
     fig_learning_curves(runs_dir, cfg["convergence"]["economic_threshold_bps_yr"], out)
     fig_regret(runs_dir, out)
     fig_convergence(runs, specs, cfg["agent"]["n_episodes"], out)

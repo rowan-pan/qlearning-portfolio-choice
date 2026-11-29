@@ -1,0 +1,78 @@
+spec,asset,continuous,best_grid,learned_mean,abs_diff_vs_continuous,abs_diff_vs_best_grid
+baseline,SPY,0.444108,0.4,0.42,0.0241081,0.02
+baseline,EFA,3.51218e-17,0,0,3.51218e-17,0
+baseline,EEM,9.57587e-17,0,0,9.57587e-17,0
+baseline,IEF,0.10528,0.2,0.08,0.02528,0.12
+baseline,LQD,2.35073e-16,0,0.02,0.02,0.02
+baseline,TIP,3.18704e-16,0,0.08,0.08,0.08
+baseline,GLD,0.450612,0.4,0.4,0.0506119,0
+baseline,VNQ,1.04949e-16,0,0,1.04949e-16,0
+baseline,DBC,0,0,0,0,0
+baseline,L1 distance,,,,0.2,0.24
+baseline,L2 distance,,,,0.102868,0.146969
+grid_25pct,SPY,0.444108,0.5,0.475,0.0308919,0.025
+grid_25pct,EFA,3.51218e-17,0,0,3.51218e-17,0
+grid_25pct,EEM,9.57587e-17,0,0,9.57587e-17,0
+grid_25pct,IEF,0.10528,0,0.05,0.05528,0.05
+grid_25pct,LQD,2.35073e-16,0,0,2.35073e-16,0
+grid_25pct,TIP,3.18704e-16,0,0.025,0.025,0.025
+grid_25pct,GLD,0.450612,0.5,0.45,0.000611903,0.05
+grid_25pct,VNQ,1.04949e-16,0,0,1.04949e-16,0
+grid_25pct,DBC,0,0,0,0,0
+grid_25pct,L1 distance,,,,0.111784,0.15
+grid_25pct,L2 distance,,,,0.068085,0.0790569
+grid_10pct,SPY,0.444108,0.4,0.42,0.0241081,0.02
+grid_10pct,EFA,3.51218e-17,0,0,3.51218e-17,0
+grid_10pct,EEM,9.57587e-17,0,0,9.57587e-17,0
+grid_10pct,IEF,0.10528,0.1,0.05,0.05528,0.05
+grid_10pct,LQD,2.35073e-16,0,0.05,0.05,0.05
+grid_10pct,TIP,3.18704e-16,0,0.05,0.05,0.05
+grid_10pct,GLD,0.450612,0.5,0.43,0.0206119,0.07
+grid_10pct,VNQ,1.04949e-16,0,0,1.04949e-16,0
+grid_10pct,DBC,0,0,0,0,0
+grid_10pct,L1 distance,,,,0.2,0.24
+grid_10pct,L2 distance,,,,0.0951942,0.113137
+gamma_2,SPY,0.520023,0.6,0.5,0.0200225,0.1
+gamma_2,EFA,0,0,0,0,0
+gamma_2,EEM,6.55672e-16,0,0,6.55672e-16,0
+gamma_2,IEF,4.58532e-16,0,0,4.58532e-16,0
+gamma_2,LQD,0,0,0,0,0
+gamma_2,TIP,0,0,0,0,0
+gamma_2,GLD,0.479977,0.4,0.5,0.0200225,0.1
+gamma_2,VNQ,1.48866e-16,0,0,1.48866e-16,0
+gamma_2,DBC,0,0,0,0,0
+gamma_2,L1 distance,,,,0.0400451,0.2
+gamma_2,L2 distance,,,,0.0283161,0.141421
+gamma_10,SPY,0.306712,0.4,0.28,0.0267121,0.12
+gamma_10,EFA,3.28795e-16,0,0,3.28795e-16,0
+gamma_10,EEM,1.09915e-16,0,0,1.09915e-16,0
+gamma_10,IEF,0.455811,0.4,0.44,0.0158114,0.04
+gamma_10,LQD,0,0,0.06,0.06,0.06
+gamma_10,TIP,1.06885e-16,0,0.02,0.02,0.02
+gamma_10,GLD,0.237476,0.2,0.2,0.0374765,0
+gamma_10,VNQ,2.15905e-16,0,0,2.15905e-16,0
+gamma_10,DBC,0,0,0,0,0
+gamma_10,L1 distance,,,,0.16,0.24
+gamma_10,L2 distance,,,,0.0797999,0.141421
+window_early,SPY,0.158712,0,0.06,0.0987123,0.06
+window_early,EFA,5.97395e-17,0,0,5.97395e-17,0
+window_early,EEM,1.00343e-16,0,0,1.00343e-16,0
+window_early,IEF,0.638299,0.6,0.62,0.0182995,0.02
+window_early,LQD,1.06523e-16,0,0.04,0.04,0.04
+window_early,TIP,0,0,0,0,0
+window_early,GLD,0.111085,0.2,0.14,0.0289152,0.06
+window_early,VNQ,0.0919035,0.2,0.14,0.0480965,0.06
+window_early,DBC,0,0,0,0,0
+window_early,L1 distance,,,,0.234024,0.24
+window_early,L2 distance,,,,0.121772,0.113137
+window_late,SPY,0.422522,0.4,0.42,0.00252248,0.02
+window_late,EFA,6.96408e-17,0,0,6.96408e-17,0
+window_late,EEM,7.46318e-18,0,0,7.46318e-18,0
+window_late,IEF,2.92658e-22,0,0,2.92658e-22,0
+window_late,LQD,1.17008e-20,0,0,1.17008e-20,0
+window_late,TIP,9.66495e-16,0,0,9.66495e-16,0
+window_late,GLD,0.577478,0.6,0.58,0.00252248,0.02
+window_late,VNQ,0,0,0,0,0
+window_late,DBC,7.27032e-16,0,0,7.27032e-16,0
+window_late,L1 distance,,,,0.00504495,0.04
+window_late,L2 distance,,,,0.00356732,0.0282843

@@ -45,6 +45,23 @@ Gaps in bps/yr. "econ. converged" = seeds whose greedy portfolio stays within th
 | 8 | 4 | 13.1 | 0.40 | 0.40 | 40% | 0% | 0% | 0% | 0% | 20% | 40% | 0% | 0% |
 | 9 | 1 | 0.0 | 0.19 | 0.00 | 40% | 0% | 0% | 20% | 0% | 0% | 40% | 0% | 0% |
 
+### Absolute weight differences by asset
+Learned = mean of the seeds' final portfolios. Under the greedy evaluation policy each seed holds its final portfolio throughout the evaluation sample, so this equals the steady-state average weight w̄ averaged over seeds. Last two rows: L1 and Euclidean (L2) distances.
+
+| asset | continuous | best grid | learned | abs. diff vs continuous | abs. diff vs best grid |
+|---|---|---|---|---|---|
+| SPY | 44.4% | 40.0% | 42.0% | 2.4% | 2.0% |
+| EFA | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+| EEM | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+| IEF | 10.5% | 20.0% | 8.0% | 2.5% | 12.0% |
+| LQD | 0.0% | 0.0% | 2.0% | 2.0% | 2.0% |
+| TIP | 0.0% | 0.0% | 8.0% | 8.0% | 8.0% |
+| GLD | 45.1% | 40.0% | 40.0% | 5.1% | 0.0% |
+| VNQ | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+| DBC | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+| L1 distance |  |  |  | 0.200 | 0.240 |
+| L2 distance |  |  |  | 0.103 | 0.147 |
+
 ## Economic performance (baseline)
 Exact values from μ and Σ, plus a fresh simulated sample of 100,000 days (never used in training).
 
@@ -59,6 +76,10 @@ Exact values from μ and Σ, plus a fresh simulated sample of 100,000 days (neve
 
 ## Convergence speed
 ![Learning curves](figures/learning_curves.png)
+
+![Moving-average reward](figures/ma_reward.png)
+
+The moving-average reward is what the agent actually earns, including exploration. It sits below the best grid portfolio's CE while ε is high and approaches the favorite's CE once ε reaches its floor.
 
 ![Regret](figures/regret.png)
 
@@ -95,7 +116,23 @@ Over training, for the seeds in `evaluation.belief_trace` (re-run with Q snapsho
 
 ![Agent's guesses vs truth over training](figures/belief_trace.png)
 
-## Benchmarks and calibration
+## Data, calibration, and benchmarks
+Annualized statistics of daily excess returns, 2006-02-07 to 2025-12-31 (5,007 observations; mean and volatility annualized with 252 days).
+
+| ETF | mean | volatility | Sharpe | skewness | excess kurtosis |
+|---|---|---|---|---|---|
+| SPY | 10.6% | 19.4% | 0.54 | 0.00 | 15.0 |
+| EFA | 5.8% | 21.5% | 0.27 | -0.04 | 14.0 |
+| EEM | 6.8% | 28.0% | 0.24 | 0.55 | 18.4 |
+| IEF | 1.9% | 6.9% | 0.28 | 0.14 | 2.7 |
+| LQD | 2.9% | 8.7% | 0.33 | 0.04 | 58.6 |
+| TIP | 1.9% | 6.3% | 0.30 | 0.22 | 10.1 |
+| GLD | 9.7% | 17.9% | 0.54 | -0.21 | 6.0 |
+| VNQ | 8.5% | 29.3% | 0.29 | 0.02 | 16.9 |
+| DBC | 1.0% | 19.2% | 0.05 | -0.39 | 3.1 |
+
+![Correlation matrix](figures/correlation.png)
+
 ![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)
 
 ![Discretization gap](figures/discretization_gap.png)
@@ -109,6 +146,7 @@ Over training, for the seeds in `evaluation.belief_trace` (re-run with Q snapsho
 ## Files
 - `tables/runs_summary.csv`: one row per spec × seed (final portfolio, gaps, convergence, regret).
 - `tables/spec_summary.csv`, `tables/performance.csv`, `tables/weights.csv`: aggregated results.
+- `tables/weight_differences.csv`: absolute weight differences by asset and L1/L2 distances, every spec.
 - `tables/lockin.csv`: per-run Q-value errors and visit counts behind the "Why seeds miss" table.
 - `tables/grid_gaps_full.csv`, `tables/active_assets_*.csv`, `tables/summary_*.csv`, `tables/correlation_full.csv`, `tables/calibration_meta.json`: calibration and benchmark diagnostics.
 - `runs/*.npz`: per-run learning curves (every 10,000 episodes), final Q-values, and visit counts.

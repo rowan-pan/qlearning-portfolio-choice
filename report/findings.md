@@ -63,6 +63,7 @@ Mean regret per training episode runs 62 / 71 / 89 bps/yr from coarse to fine. T
 
 - **Statistical rule** (greedy pick unchanged for 1% of the budget, 200,000 episodes): met by 10/10 seeds on the 25% and 20% grids and by **0/10 on the 10% grid**. On the fine grid, rarely visited challengers keep briefly taking the lead. Each takes over, gets exploited, and drops back.
 - **Economic rule** (greedy pick stays within 25 bps/yr through the end), as frozen: 10/10 baseline seeds, median 16.9M episodes (3.4×10⁸ simulated days). A single-episode excursion resets the rule, so its medians are upper bounds on when the agent actually settled. The learning curves show the baseline median reaching the threshold band near 4×10⁵ episodes and staying there.
+- **Moving-average reward** ([ma_reward.png](../results/figures/ma_reward.png)) is the literal learning curve the assignment asks for, and it converges much more slowly than the agent's pick. On the 20% grid it rises from about 40 bps/yr (random play) to 208 at 1 million episodes and about 544 over the last 10% of training, while the pick is within threshold by about 400,000 episodes. The difference is the cost of exploration: the reward includes every random portfolio played, and ε is still 0.63 at 1 million episodes. The plateau sits about 13 bps/yr below the best grid portfolio, the combined cost of 1% floor exploration and seeds that missed. The 10% grid starts higher (about 75) because its random portfolios are more diversified on average.
 - **10% grid caveat:** the frozen economic rule marks 9/10 seeds "converged" at about 19.99M episodes. That's an artifact of the fixed budget ending, not convergence. At the 10,000-episode checkpoints, only 6/10 seeds were within threshold at every checkpoint in the last 10% of training. **The 10% grid has not converged in any robust sense at 2×10⁷ episodes.**
 
 ## 6. Robustness: what survives
@@ -87,7 +88,7 @@ On the fresh 100,000-day simulated sample, each portfolio's CE has a standard er
 ## 8. Limitations
 
 - The truth is the sample estimate. All conclusions hold only *given* μ̂ and Σ̂, and they say nothing about out-of-sample performance on real returns.
-- Returns are i.i.d. Gaussian. Fat tails would add reward noise and widen the learning gap.
+- Returns are i.i.d. Gaussian, but the data are far from it: daily excess kurtosis ranges from 2.7 (IEF) to 58.6 (LQD), with SPY at 15.0 (SUMMARY.md, data section). Fat tails would add reward noise and widen the learning gap, and a fat-tailed simulator is one of the assignment's listed robustness options.
 - There is one budget (2×10⁷) and one exploration schedule. The lock-in finding suggests results depend on the schedule. That's untested here.
 - The §3 lock-in table and the §5 checkpoint measure are post-hoc diagnostics, not pre-registered metrics. They explain the frozen metrics without replacing them.
 

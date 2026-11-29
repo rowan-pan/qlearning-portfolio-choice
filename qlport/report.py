@@ -34,6 +34,19 @@ def _int(v):
     return f"{v:,.0f}"
 
 
+def weight_diff_md(wd: pd.DataFrame, spec: str) -> str:
+    d = wd[wd["spec"] == spec].drop(columns="spec").rename(columns={
+        "asset": "asset", "continuous": "continuous", "best_grid": "best grid", "learned_mean": "learned",
+        "abs_diff_vs_continuous": "abs. diff vs continuous", "abs_diff_vs_best_grid": "abs. diff vs best grid"})
+    pct = lambda v: "" if pd.isna(v) else f"{v:.1%}"  # noqa: E731
+    num = lambda v: "" if pd.isna(v) else f"{v:.3f}"  # noqa: E731
+    is_dist = d["asset"].str.contains("distance")
+    out = d.copy().astype(object)
+    for c in ["continuous", "best grid", "learned", "abs. diff vs continuous", "abs. diff vs best grid"]:
+        out[c] = [num(v) if dist else pct(v) for v, dist in zip(d[c], is_dist)]
+    return md_table(out)
+
+
 def lockin_md(lk: pd.DataFrame, cfg: dict) -> str:
     n = len(cfg["seeds"]["train"])
     rows = []
@@ -127,6 +140,13 @@ def write_summary(cfg: dict, results_dir) -> Path:
                fmt={"learning_gap_bps": ".1f", "l1_to_wstar": ".2f", "l1_to_best_grid": ".2f",
                     **{tk: ".0%" for tk in cfg["data"]["tickers"]}}),
            "",
+           "### Absolute weight differences by asset",
+           "Learned = mean of the seeds' final portfolios. Under the greedy evaluation policy each seed holds "
+           "its final portfolio throughout the evaluation sample, so this equals the steady-state average "
+           "weight w̄ averaged over seeds. Last two rows: L1 and Euclidean (L2) distances.",
+           "",
+           weight_diff_md(pd.read_csv(t / "weight_differences.csv"), main),
+           "",
            "## Economic performance (baseline)",
            "Exact values from μ and Σ, plus a fresh simulated sample of "
            f"{cfg['evaluation']['n_eval_days']:,} days (never used in training).",
@@ -146,6 +166,10 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "## Convergence speed",
            "![Learning curves](figures/learning_curves.png)",
            "",
+           *(["![Moving-average reward](figures/ma_reward.png)", "",
+              "The moving-average reward is what the agent actually earns, including exploration. It sits below "
+              "the best grid portfolio's CE while ε is high and approaches the favorite's CE once ε reaches its floor.",
+              ""] if (rd / "figures" / "ma_reward.png").exists() else []),
            "![Regret](figures/regret.png)",
            "",
            "![Convergence](figures/convergence.png)",
@@ -176,7 +200,19 @@ def write_summary(cfg: dict, results_dir) -> Path:
               "the re-run reproduces the saved run exactly):", "",
               "![Agent's guesses vs truth over training](figures/belief_trace.png)", ""]
              if (rd / "figures" / "belief_trace.png").exists() else []),
-           "## Benchmarks and calibration",
+           "## Data, calibration, and benchmarks",
+           f"Annualized statistics of daily excess returns, {dr['first_return']} to {dr['last_return']} "
+           f"({dr['n_obs']:,} observations; mean and volatility annualized with "
+           f"{cfg['calibration']['annualization']} days).",
+           "",
+           md_table(pd.read_csv(t / "summary_full.csv", index_col=0).rename_axis("ETF").reset_index().rename(columns={
+               "ann_mean": "mean", "ann_vol": "volatility", "sharpe": "Sharpe", "skew": "skewness",
+               "excess_kurt": "excess kurtosis"}),
+               fmt={"mean": ".1%", "volatility": ".1%", "Sharpe": ".2f", "skewness": ".2f",
+                    "excess kurtosis": ".1f"}),
+           "",
+           *(["![Correlation matrix](figures/correlation.png)", ""]
+             if (rd / "figures" / "correlation.png").exists() else []),
            "![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)",
            "",
            "![Discretization gap](figures/discretization_gap.png)",
@@ -187,6 +223,7 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "## Files",
            "- `tables/runs_summary.csv`: one row per spec × seed (final portfolio, gaps, convergence, regret).",
            "- `tables/spec_summary.csv`, `tables/performance.csv`, `tables/weights.csv`: aggregated results.",
+           "- `tables/weight_differences.csv`: absolute weight differences by asset and L1/L2 distances, every spec.",
            "- `tables/lockin.csv`: per-run Q-value errors and visit counts behind the \"Why seeds miss\" table.",
            "- `tables/grid_gaps_full.csv`, `tables/active_assets_*.csv`, `tables/summary_*.csv`, "
            "`tables/correlation_full.csv`, `tables/calibration_meta.json`: calibration and benchmark diagnostics.",

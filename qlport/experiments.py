@@ -198,6 +198,27 @@ def lockin_table(cfg: dict, returns: pd.DataFrame, runs: pd.DataFrame, runs_dir)
     return pd.DataFrame(rows)
 
 
+def weight_differences(weights: pd.DataFrame, tickers) -> pd.DataFrame:
+    """Per spec and asset: benchmark and learned weights, absolute differences, plus L1/L2 rows.
+
+    The learned weight is the mean of the seeds' final greedy portfolios. Under the greedy
+    evaluation policy this equals the steady-state average weight w_bar of each seed, averaged.
+    """
+    rows = []
+    for spec, g in weights.groupby("spec", sort=False):
+        w = g.set_index("portfolio")[list(tickers)].astype(float)
+        lm, wc, wg = w.loc["learned_mean"], w.loc["continuous"], w.loc["best_grid"]
+        for t in tickers:
+            rows.append({"spec": spec, "asset": t, "continuous": wc[t], "best_grid": wg[t],
+                         "learned_mean": lm[t], "abs_diff_vs_continuous": abs(lm[t] - wc[t]),
+                         "abs_diff_vs_best_grid": abs(lm[t] - wg[t])})
+        for name, f in (("L1 distance", lambda d: d.abs().sum()),
+                        ("L2 distance", lambda d: float(np.sqrt((d ** 2).sum())))):
+            rows.append({"spec": spec, "asset": name, "abs_diff_vs_continuous": f(lm - wc),
+                         "abs_diff_vs_best_grid": f(lm - wg)})
+    return pd.DataFrame(rows)
+
+
 def spec_summary(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     order = [s["name"] for s in cfg["experiments"]["run_matrix"]]
     g = runs.groupby("spec")
@@ -319,6 +340,9 @@ def run_matrix(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = Fals
     spec_summary(runs, cfg).to_csv(tables_dir / "spec_summary.csv", float_format="%.6g")
     perf.to_csv(tables_dir / "performance.csv", index=False, float_format="%.6g")
     weights.to_csv(tables_dir / "weights.csv", index=False, float_format="%.6g")
+    tickers = [c for c in weights.columns if c not in ("spec", "portfolio")]
+    weight_differences(weights, tickers).to_csv(tables_dir / "weight_differences.csv", index=False,
+                                                float_format="%.6g")
     lockin_table(cfg, returns, runs, runs_dir).to_csv(tables_dir / "lockin.csv", index=False,
                                                        float_format="%.6g")
     return runs
