@@ -118,6 +118,7 @@ Run with `python -m qlport.experiments [--reuse-runs]`.
 | `run_one(job)` | Trains one (spec, seed) in a worker process, evaluates it, and saves `results/runs/<spec>_seed<k>.npz` |
 | `run_matrix(cfg, returns, results_dir, reuse)` | All specs × seeds across `n_workers` processes. Writes `runs_summary`, `spec_summary`, `performance`, `weights` tables |
 | `evaluate_specs(cfg, returns, runs)` | Exact + fresh-sample performance of benchmarks and learned portfolios (common random numbers within a spec) |
+| `lockin_table(cfg, returns, runs, runs_dir)` | Post-hoc diagnostic → `lockin.csv`: Q-value error and visits for the true best and the final portfolio, and the share of late checkpoints within threshold |
 
 Seeds: `SeedSequence(seed).spawn(2)` gives the environment and agent streams, and every spec uses the same seeds. The evaluation sample uses `seeds.eval_master`.
 

@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.ticker import FixedLocator, NullFormatter, ScalarFormatter  # noqa: E402
 
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -94,7 +95,7 @@ def fig_gap_decomposition(runs: pd.DataFrame, specs, out_dir):
     ax.set_yticks(y, [SPEC_LABELS.get(s, s) for s in specs])
     ax.set_xlabel("Certainty-equivalent shortfall vs continuous optimum (bps/yr)")
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower right", fontsize=9)
+    ax.legend(loc="upper right", fontsize=9)
     ax.set_title("Where the shortfall comes from")
     _save(fig, out_dir, "gap_decomposition")
 
@@ -126,15 +127,18 @@ def fig_regret(runs_dir, out_dir):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
     for spec, c in _grid_specs(runs_dir).items():
         ep, cum = _curves(runs_dir, spec, "cum_regret_bps")
-        axes[0].plot(ep, np.median(cum, 0) / 1e9, color=c, label=GRID_LABELS[spec])
-        axes[0].fill_between(ep, cum.min(0) / 1e9, cum.max(0) / 1e9, color=c, alpha=0.15, lw=0)
+        axes[0].plot(ep / 1e6, np.median(cum, 0) / 1e9, color=c, label=GRID_LABELS[spec])
+        axes[0].fill_between(ep / 1e6, cum.min(0) / 1e9, cum.max(0) / 1e9, color=c, alpha=0.15, lw=0)
         avg = cum / ep
         axes[1].plot(ep, np.median(avg, 0), color=c, label=GRID_LABELS[spec])
-    axes[0].set_xlabel("Training episode")
+    axes[0].set_xlabel("Training episode (millions)")
     axes[0].set_ylabel("Cumulative regret (billion bps/yr × episodes)")
     axes[0].set_title("Cumulative regret vs best grid portfolio")
     axes[1].set_xscale("log")
     axes[1].set_yscale("log")
+    axes[1].yaxis.set_major_locator(FixedLocator([50, 100, 200, 500, 1000]))
+    axes[1].yaxis.set_major_formatter(ScalarFormatter())
+    axes[1].yaxis.set_minor_formatter(NullFormatter())
     axes[1].set_xlabel("Training episode (log scale)")
     axes[1].set_ylabel("Average regret per episode so far (bps/yr)")
     axes[1].set_title("Average regret per episode")
@@ -182,7 +186,7 @@ def fig_discretization(grid_gaps: pd.DataFrame, out_dir):
     ax.set_xlabel("Grid step (number of portfolios)")
     ax.set_ylabel("Discretization gap (bps/yr)")
     ax.legend(fontsize=9)
-    ax.set_title("Discretization gap: finer is not always better (25% grid not nested in 20%)")
+    ax.set_title("Discretization gap: a finer grid is not always better")
     _save(fig, out_dir, "discretization_gap")
 
 

@@ -62,7 +62,7 @@ Packages: numpy, pandas, scipy, matplotlib, yfinance, pyyaml, pytest.
 
 ```bash
 pytest -q                       # test suite (all tests run offline)
-python run_all.py               # data -> calibration -> benchmarks -> training -> results/  (~1.5 h on 6 cores)
+python run_all.py               # data -> calibration -> benchmarks -> training -> results/  (~2.5 h with 6 workers)
 python run_all.py --reuse-runs  # regenerate tables, figures, SUMMARY.md from saved runs (~1 min)
 ```
 

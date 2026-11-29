@@ -161,6 +161,37 @@ def evaluate_specs(cfg: dict, returns: pd.DataFrame, runs: pd.DataFrame) -> tupl
     return pd.DataFrame(perf_rows), pd.DataFrame(weight_rows)
 
 
+def lockin_table(cfg: dict, returns: pd.DataFrame, runs: pd.DataFrame, runs_dir) -> pd.DataFrame:
+    """Post-hoc diagnostic (not part of the frozen convergence rule): why seeds miss.
+
+    For each run, the Q-value error on the true best grid portfolio and on the final pick
+    (bps/yr), their visit counts, how many portfolios beat the final pick, and the share of
+    checkpoints in the last 10% of training at which the greedy pick was within threshold.
+    """
+    ann = cfg["calibration"]["annualization"]
+    thr = cfg["convergence"]["economic_threshold_bps_yr"]
+    rows = []
+    for spec in cfg["experiments"]["run_matrix"]:
+        m = spec_moments(spec, cfg, returns)
+        b = spec_benchmarks(spec, cfg, m.mu, m.sigma)
+        v, ib = b["values"], b["best"]
+        for _, r in runs[runs["spec"] == spec["name"]].sort_values("seed").iterrows():
+            with np.load(run_file(runs_dir, spec["name"], int(r["seed"]))) as z:
+                q, n, ep, gap = z["q"].astype(float), z["visits"], z["episode"], z["greedy_gap_bps"]
+            fa = int(r["final_action"])
+            late = gap[ep > 0.9 * ep.max()]
+            rows.append({
+                "spec": spec["name"], "seed": int(r["seed"]), "final_rank": int(r["final_rank"]),
+                "found_best": fa == ib,
+                "visits_best": int(n[ib]), "visits_final": int(n[fa]), "visits_min": int(n.min()),
+                "q_err_best_bps": float(to_bps_yr(q[ib] - v[ib], ann)),
+                "q_err_final_bps": float(to_bps_yr(q[fa] - v[fa], ann)),
+                "n_better_than_final": int((v > v[fa]).sum()),
+                "share_last10pct_within": float((late <= thr).mean()),
+            })
+    return pd.DataFrame(rows)
+
+
 def spec_summary(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     order = [s["name"] for s in cfg["experiments"]["run_matrix"]]
     g = runs.groupby("spec")
@@ -179,6 +210,7 @@ def spec_summary(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         "final_rank_median": g["final_rank"].median(),
         "l1_to_wstar_mean": g["l1_to_wstar"].mean(),
         "total_regret_median_bps": g["total_regret_bps"].median(),
+        "mean_regret_per_episode_bps": (runs["total_regret_bps"] / runs["n_episodes"]).groupby(runs["spec"]).median(),
         "train_minutes_median": g["train_seconds"].median() / 60,
     })
     return out.loc[[s for s in order if s in out.index]]
@@ -217,6 +249,8 @@ def run_matrix(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = Fals
     spec_summary(runs, cfg).to_csv(tables_dir / "spec_summary.csv", float_format="%.6g")
     perf.to_csv(tables_dir / "performance.csv", index=False, float_format="%.6g")
     weights.to_csv(tables_dir / "weights.csv", index=False, float_format="%.6g")
+    lockin_table(cfg, returns, runs, runs_dir).to_csv(tables_dir / "lockin.csv", index=False,
+                                                       float_format="%.6g")
     return runs
 
 

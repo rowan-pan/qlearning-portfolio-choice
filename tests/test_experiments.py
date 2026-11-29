@@ -66,3 +66,8 @@ def test_run_matrix_reproducible_and_reusable(tmp_path):
     pd.testing.assert_frame_equal(runs1.drop(columns=drop), runs3.drop(columns=drop))
     perf = pd.read_csv(tmp_path / "a" / "tables" / "performance.csv")
     assert set(perf["portfolio"]) >= {"continuous", "best_grid", "equal_weight", "learned_mean"}
+    lk = pd.read_csv(tmp_path / "a" / "tables" / "lockin.csv")
+    assert len(lk) == len(runs1)
+    assert (lk["found_best"] == (lk["final_rank"] == 1)).all()
+    assert (lk["n_better_than_final"] == lk["final_rank"] - 1).all()
+    assert lk["share_last10pct_within"].between(0, 1).all()

@@ -34,6 +34,28 @@ def _int(v):
     return f"{v:,.0f}"
 
 
+def lockin_md(lk: pd.DataFrame, cfg: dict) -> str:
+    n = len(cfg["seeds"]["train"])
+    rows = []
+    for s in [x["name"] for x in cfg["experiments"]["run_matrix"]]:
+        d = lk[lk["spec"] == s]
+        miss = d[~d["found_best"].astype(bool)]
+        rows.append({
+            "spec": SPEC_LABELS.get(s, s),
+            "missed best": f"{len(miss)}/{n}",
+            "visits to true best (missed seeds, median)": miss["visits_best"].median(),
+            "Q error on true best (missed seeds, mean)": miss["q_err_best_bps"].mean(),
+            "max abs. Q error on final pick": d["q_err_final_bps"].abs().max(),
+            "fewest visits to any portfolio": d["visits_min"].min(),
+            "late within": f"{int((d['share_last10pct_within'] == 1).sum())}/{n}",
+        })
+    na = lambda f: (lambda v: "–" if pd.isna(v) else format(v, f))  # noqa: E731
+    return md_table(pd.DataFrame(rows), fmt={
+        "visits to true best (missed seeds, median)": na(",.0f"),
+        "Q error on true best (missed seeds, mean)": na(".1f"),
+        "max abs. Q error on final pick": na(".1f"), "fewest visits to any portfolio": _int})
+
+
 def write_summary(cfg: dict, results_dir) -> Path:
     rd = Path(results_dir)
     t = rd / "tables"
@@ -130,13 +152,23 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "",
            md_table(spec.assign(spec=[SPEC_LABELS.get(s, s) for s in spec.index])[
                ["spec", "n_stat_converged", "n_econ_converged", "econ_conv_episode_median",
-                "total_regret_median_bps", "train_minutes_median"]].rename(columns={
+                "mean_regret_per_episode_bps", "train_minutes_median"]].rename(columns={
                "n_stat_converged": f"stat. converged ({cfg['convergence']['greedy_unchanged_fraction']:.0%} window)",
                "n_econ_converged": "econ. converged", "econ_conv_episode_median": "median episodes",
-               "total_regret_median_bps": "median cumulative regret", "train_minutes_median": "minutes/run"}),
+               "mean_regret_per_episode_bps": "avg. regret per episode (bps/yr)", "train_minutes_median": "minutes/run"}),
                fmt={f"stat. converged ({cfg['convergence']['greedy_unchanged_fraction']:.0%} window)": lambda v: f"{int(v)}/{len(cfg['seeds']['train'])}",
                     "econ. converged": lambda v: f"{int(v)}/{len(cfg['seeds']['train'])}", "median episodes": _int,
-                    "median cumulative regret": lambda v: f"{v:.3g}", "minutes/run": ".1f"}),
+                    "avg. regret per episode (bps/yr)": ".1f", "minutes/run": ".1f"}),
+           "",
+           "Avg. regret per episode = mean gap (vs best grid portfolio) of the portfolios actually played "
+           "during training, median across seeds.",
+           "",
+           "## Why seeds miss (post-hoc diagnostic)",
+           "Not part of the frozen convergence rule. Q-value error = agent's estimate minus the true value, "
+           "in bps/yr. \"Late within\" counts seeds whose greedy pick was within the threshold at every "
+           f"checkpoint in the last 10% of training (checkpoints every {cfg['evaluation']['thin_every']:,} episodes).",
+           "",
+           lockin_md(pd.read_csv(t / "lockin.csv"), cfg),
            "",
            "## Benchmarks and calibration",
            "![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)",
@@ -149,6 +181,7 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "## Files",
            "- `tables/runs_summary.csv`: one row per spec × seed (final portfolio, gaps, convergence, regret).",
            "- `tables/spec_summary.csv`, `tables/performance.csv`, `tables/weights.csv`: aggregated results.",
+           "- `tables/lockin.csv`: per-run Q-value errors and visit counts behind the \"Why seeds miss\" table.",
            "- `tables/grid_gaps_full.csv`, `tables/active_assets_*.csv`, `tables/summary_*.csv`, "
            "`tables/correlation_full.csv`, `tables/calibration_meta.json`: calibration and benchmark diagnostics.",
            "- `runs/*.npz`: per-run learning curves (every "

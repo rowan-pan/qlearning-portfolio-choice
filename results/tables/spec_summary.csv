@@ -1,0 +1,8 @@
+spec,grid,gamma,window,n_actions,n_seeds,disc_gap_bps,learning_gap_median_bps,learning_gap_min_bps,learning_gap_max_bps,share_found_best,share_within_threshold,n_stat_converged,n_econ_converged,econ_conv_episode_median,final_rank_median,l1_to_wstar_mean,total_regret_median_bps,mean_regret_per_episode_bps,train_minutes_median
+baseline,baseline,5,full,1287,10,5.36425,12.85,0,24.1335,0.4,1,10,10,1.69322e+07,3.5,0.306954,1.40973e+09,70.4866,10.2633
+grid_25pct,prototype,5,full,495,10,6.96695,0,0,42.8161,0.7,0.8,10,8,4.01604e+06,1,0.287514,1.24051e+09,62.0257,12.7467
+grid_10pct,robustness,5,full,43758,10,3.49467,11.1812,3.47229,26.6431,0,0.9,0,9,1.99903e+07,10.5,0.29199,1.78321e+09,89.1603,26.2675
+gamma_2,baseline,2,full,1287,10,4.20896,2.63505,0,5.27009,0.5,1,10,10,1.61237e+07,1.5,0.2,1.20181e+09,60.0903,10.7867
+gamma_10,baseline,10,full,1287,10,21.3524,12.8012,0,22.1593,0.4,1,10,10,1.78992e+07,2,0.321143,2.00925e+09,100.463,10.505
+window_early,baseline,5,early,1287,10,21.7803,3.28166,0,20.5285,0.4,1,10,10,1.79625e+07,2,0.445269,1.53152e+09,76.5759,14.1175
+window_late,baseline,5,late,1287,10,0.654903,0,0,63.2733,0.7,0.7,10,7,1.3136e+07,1,0.147027,1.54954e+09,77.4772,14.8658
