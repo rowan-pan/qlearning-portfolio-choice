@@ -17,7 +17,7 @@ import pandas as pd  # noqa: E402
 from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
-from qlport.plots import AXIS, BLUE, INK, INK2, ORANGE, STRIP_OTHER, _style  # noqa: E402
+from qlport.plots import AQUA, AXIS, BLUE, INK, INK2, ORANGE, STRIP_OTHER, _style  # noqa: E402
 
 
 def _phase(eps: float, floor: float) -> str:
@@ -28,12 +28,18 @@ def _phase(eps: float, floor: float) -> str:
     return "Exploiting: replays its favorite 99% of the time, rarely checks others"
 
 
-def make_belief_gif(cfg: dict, results_dir, runs: pd.DataFrame | None = None) -> Path | None:
+def make_belief_gif(cfg: dict, results_dir, runs: pd.DataFrame | None = None) -> list[Path]:
+    """One GIF per seed in evaluation.belief_trace.animation.seeds."""
     tr = cfg["evaluation"].get("belief_trace") or {}
     an = tr.get("animation")
     if not an:
-        return None
-    seed = int(an["seed"])
+        return []
+    seeds = an.get("seeds", [an.get("seed")])
+    out = [_one_gif(cfg, tr, an, int(sd), results_dir, runs) for sd in seeds if sd is not None]
+    return [p for p in out if p is not None]
+
+
+def _one_gif(cfg: dict, tr: dict, an: dict, seed: int, results_dir, runs) -> Path | None:
     f = Path(results_dir) / "runs" / f"trace_{tr['spec']}_seed{seed}.npz"
     if not f.exists():
         return None
@@ -64,9 +70,19 @@ def make_belief_gif(cfg: dict, results_dir, runs: pd.DataFrame | None = None) ->
     x0, x1 = (3e4 if ep.max() > 3e5 else float(ep[0])), ep.max() * 1.15  # skip the noisy start on long runs
 
     # truth lines (static) and estimate lines (animated)
-    series = [(ib, BLUE, "True best portfolio")]
+    ce, ca = d["change_ep"], d["change_arm"]
+    ends = np.append(ce[1:], int(d["n_episodes"]) + 1)
+    true_rank = {arm: r + 1 for r, arm in enumerate(sorted(arms, key=lambda x: -d["true_arms_bps"][arms.index(x)]))}
+    other = None
+    if final == best:                       # the interesting rival: tracked arm held longest as favorite
+        held = {arm: int((ends - ce)[ca == arm].sum()) for arm in arms if arm != best}
+        if held and max(held.values()) > 0:
+            other = max(held, key=held.get)
+    series = [(ib, BLUE, "True best portfolio" + (" (= final pick)" if final == best else ""))]
     if final != best:
         series.append((ifn, ORANGE, "Agent's final pick" + (f" (true rank {rank})" if rank else "")))
+    if other is not None:
+        series.append((arms.index(other), AQUA, f"Earlier favorite (true rank {true_rank[other]})"))
     lines = []
     for i, c, lab in series:
         ax.axhline(d["true_arms_bps"][i], color=c, lw=1.6, ls="--")
@@ -86,10 +102,10 @@ def make_belief_gif(cfg: dict, results_dir, runs: pd.DataFrame | None = None) ->
         a_.axvline(floor_at, color=AXIS, lw=1)
 
     # favorite strip: full history drawn once, then hidden to the right of "now"
-    ce, ca = d["change_ep"], d["change_arm"]
-    ends = np.append(ce[1:], int(d["n_episodes"]) + 1)
-    colors = {best: BLUE, final: ORANGE}
-    for c in {BLUE, ORANGE, STRIP_OTHER}:
+    colors = {best: BLUE, final: ORANGE} if final != best else {best: BLUE}
+    if other is not None:
+        colors[other] = AQUA
+    for c in set(colors.values()) | {STRIP_OTHER}:
         m = np.array([colors.get(int(v), STRIP_OTHER) == c for v in ca])
         if m.any():
             strip.broken_barh(list(zip(ce[m], ends[m] - ce[m])), (0, 1), color=c, lw=0)
@@ -128,10 +144,24 @@ def make_belief_gif(cfg: dict, results_dir, runs: pd.DataFrame | None = None) ->
         if k == len(ep) and not notes:
             vb, vf = d["visits_arms"][ib], d["visits_arms"][ifn]
             yb = d["q_arms_bps"][-1, ib]
-            notes.append(ax.annotate(
-                f"True best: tried {int(vb):,} times\nguess {yb:.0f} vs truth {d['true_arms_bps'][ib]:.0f}",
-                xy=(ep[-1], yb), xytext=(2.2e6, yb - 105), fontsize=13, color=INK,
-                arrowprops=dict(arrowstyle="->", color=INK, lw=1)))
+            if final == best:
+                notes.append(ax.annotate(
+                    f"True best = final pick: tried {int(vb):,} times\nguess = truth ({d['true_arms_bps'][ib]:.0f})",
+                    xy=(ep[-1], yb), xytext=(1.0e6, top + 60), fontsize=13, color=INK,
+                    arrowprops=dict(arrowstyle="->", color=INK, lw=1)))
+            else:
+                notes.append(ax.annotate(
+                    f"True best: tried {int(vb):,} times\nguess {yb:.0f} vs truth {d['true_arms_bps'][ib]:.0f}",
+                    xy=(ep[-1], yb), xytext=(2.2e6, yb - 105), fontsize=13, color=INK,
+                    arrowprops=dict(arrowstyle="->", color=INK, lw=1)))
+            if other is not None:
+                io = arms.index(other)
+                held_for = int((ends - ce)[ca == other].sum())
+                notes.append(ax.annotate(
+                    f"Earlier favorite: held {held_for / 1e6:.1f}M episodes, then overtaken\n"
+                    f"guess {d['q_arms_bps'][-1, io]:.0f} vs truth {d['true_arms_bps'][io]:.0f}",
+                    xy=(ep[-1], d["q_arms_bps"][-1, io]), xytext=(9e5, top - 175), fontsize=13,
+                    color=INK, arrowprops=dict(arrowstyle="->", color=INK, lw=1)))
             if final != best:
                 notes.append(ax.annotate(
                     f"Final pick: tried {int(vf):,} times\nguess = truth ({d['true_arms_bps'][ifn]:.0f})",

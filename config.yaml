@@ -61,8 +61,8 @@ evaluation:
     spec: baseline
     seeds: [0, 1]              # first two training seeds
     n_top: 3                   # track the 3 truly best portfolios (+ the final pick)
-    animation:                 # slide GIF: results/figures/belief_trace_seed<seed>.gif
-      seed: 0
+    animation:                 # slide GIFs: results/figures/belief_trace_seed<seed>.gif
+      seeds: [0, 1]
       seconds: 12              # animated part; frames advance evenly in log(episode)
       fps: 15
       hold_seconds: 4          # final frame (with callouts) held at the end

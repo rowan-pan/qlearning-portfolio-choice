@@ -32,8 +32,7 @@ def main() -> None:
     trace_beliefs(cfg, returns, results, reuse=args.reuse_runs, log=lambda s: print(s, flush=True))
     print("3/4 figures", flush=True)
     print(plots.make_all(cfg, returns, results))
-    gif = make_belief_gif(cfg, results, pd.read_csv(f"{results}/tables/runs_summary.csv"))
-    if gif:
+    for gif in make_belief_gif(cfg, results, pd.read_csv(f"{results}/tables/runs_summary.csv")):
         print("animation ->", gif)
     print("4/4 summary ->", report.write_summary(cfg, results))
 

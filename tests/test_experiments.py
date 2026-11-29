@@ -111,11 +111,11 @@ def test_belief_animation_writes_gif(tmp_path):
     from qlport.experiments import trace_beliefs
     cfg, r = _tiny_cfg(), _returns()
     cfg["evaluation"]["belief_trace"] = {"spec": "tiny", "seeds": [1], "n_top": 3,
-                                         "animation": {"seed": 1, "seconds": 0.4, "fps": 5,
+                                         "animation": {"seeds": [1], "seconds": 0.4, "fps": 5,
                                                        "hold_seconds": 0.2}}
     cfg["evaluation"]["thin_every"] = 100
     runs = run_matrix(cfg, r, tmp_path, log=lambda s: None)
     trace_beliefs(cfg, r, tmp_path, log=lambda s: None)
     out = make_belief_gif(cfg, tmp_path, runs)
-    assert out is not None and out.exists()
-    assert Image.open(out).n_frames >= 2
+    assert len(out) == 1 and out[0].exists()
+    assert Image.open(out[0]).n_frames >= 2
