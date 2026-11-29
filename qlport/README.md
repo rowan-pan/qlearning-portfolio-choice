@@ -42,6 +42,7 @@ The theoretical side. Allowed to use μ and Σ.
 | `closed_form_budget_only(mu, sigma, gamma)` | w = Σ⁻¹(μ − λ1)/γ, with λ chosen so 1'w = 1 |
 | `solve_mv(mu, sigma, gamma, lower=0, upper=1)` | Numerical optimum (SLSQP) under the same constraints as the agent. `lower=-inf` gives the budget-only problem. It rescales μ and Σ internally (w* doesn't change under scaling), so daily-sized numbers don't trip the solver's tolerances |
 | `kkt_residual(w, mu, sigma, gamma, lower, upper)` | Largest optimality-condition violation, without units |
+| `efficient_frontier(mu, sigma, gammas=None, lower=0, upper=1)` | Long-only efficient frontier, traced by solving the problem over a range of γ |
 | `best_grid_action(actions, mu, sigma, gamma)` | `(index, weights, value)` of the best grid portfolio |
 | `active_assets_by_gamma(mu, sigma, gammas, tickers)` | Table of long-only optimal weights and the count of nonzero weights for each γ |
 
@@ -123,7 +124,7 @@ Run with `python -m qlport.experiments [--reuse-runs]`.
 Seeds: `SeedSequence(seed).spawn(2)` gives the environment and agent streams, and every spec uses the same seeds. The evaluation sample uses `seeds.eval_master`.
 
 ### `plots.py` and `report.py` (implemented)
-`plots.make_all(cfg, returns, results_dir)` writes 8 PNGs to `results/figures/`: weights, gap decomposition, learning curves, regret, convergence, discretization gap, optimal weights by γ, and the mean–volatility view of every grid portfolio. Colors come from a validated colorblind-safe palette. `report.write_summary(cfg, results_dir)` writes `results/SUMMARY.md`, generated from the tables.
+`plots.make_all(cfg, returns, results_dir)` writes 9 PNGs to `results/figures/`: weights, gap decomposition, learning curves, regret, convergence, discretization gap, optimal weights by γ, the mean–volatility view of every grid portfolio (with the long-only efficient frontier and the indifference curve through the optimum), and the agent's beliefs vs the truth. Colors come from a validated colorblind-safe palette. `report.write_summary(cfg, results_dir)` writes `results/SUMMARY.md`, generated from the tables.
 
 ### `run_all.py` (repo root)
 `python run_all.py` runs diagnostics → training → tables → figures → SUMMARY.md. `--reuse-runs` skips training when run files exist.

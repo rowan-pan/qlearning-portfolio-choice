@@ -89,6 +89,8 @@ Not part of the frozen convergence rule. Q-value error = agent's estimate minus 
 | Window 2006–15 | 6/10 | 4,352 | -33.6 | 1.5 | 1,591 | 10/10 |
 | Window 2016–25 | 3/10 | 1,797 | -148.4 | 2.4 | 1,590 | 7/10 |
 
+![Beliefs vs truth](figures/beliefs_baseline.png)
+
 ## Benchmarks and calibration
 ![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)
 

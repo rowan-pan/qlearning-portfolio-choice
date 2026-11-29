@@ -93,6 +93,15 @@ def kkt_residual(w, mu, sigma, gamma, lower: float = 0.0, upper: float = 1.0,
     return max(violation(nu) / g_scale, feas)
 
 
+def efficient_frontier(mu, sigma, gammas=None, lower: float = 0.0, upper: float = 1.0) -> np.ndarray:
+    """Efficient (upper) frontier under the agent's constraints, traced by solving the
+    mean-variance problem over a range of gamma: small gamma -> max-mean corner, large
+    gamma -> minimum-variance portfolio. Returns weights, shape (len(gammas), n_assets)."""
+    if gammas is None:
+        gammas = np.logspace(-1.5, 3, 120)
+    return np.array([solve_mv(mu, sigma, g, lower, upper) for g in gammas])
+
+
 def best_grid_action(actions, mu, sigma, gamma) -> tuple[int, np.ndarray, float]:
     values = mv_objective(actions, mu, sigma, gamma)
     i = int(np.argmax(values))

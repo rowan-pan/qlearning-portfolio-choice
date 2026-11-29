@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from qlport.actions import simplex_grid
-from qlport.benchmarks import (best_grid_action, closed_form_budget_only, kkt_residual,
-                               mv_objective, solve_mv)
+from qlport.benchmarks import (best_grid_action, closed_form_budget_only, efficient_frontier,
+                               kkt_residual, mv_objective, solve_mv)
 from tests._fixtures import interior_case, random_moments
 
 SEEDS = [0, 1, 2, 3]
@@ -68,3 +68,16 @@ def test_vectorized_objective_matches_scalar():
     grid = simplex_grid(9, 0.25)
     vec = mv_objective(grid, mu, sigma, 5.0)
     assert np.allclose(vec[:20], [mv_objective(w, mu, sigma, 5.0) for w in grid[:20]])
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_no_grid_portfolio_dominates_the_frontier(seed):
+    mu, sigma = random_moments(seed)
+    front = efficient_frontier(mu, sigma, np.logspace(-1, 3, 40))
+    assert np.allclose(front.sum(1), 1) and (front >= -1e-9).all()
+    f_mean, f_var = front @ mu, np.sum((front @ sigma) * front, 1)
+    grid = simplex_grid(len(mu), 0.25)
+    g_mean, g_var = grid @ mu, np.sum((grid @ sigma) * grid, 1)
+    # no grid point has (weakly) higher mean AND strictly lower variance than a frontier point
+    dominated = (g_mean[None, :] >= f_mean[:, None] - 1e-12) & (g_var[None, :] < f_var[:, None] * (1 - 1e-6))
+    assert not dominated.any()

@@ -212,6 +212,7 @@ def fig_optimal_weights(tables_dir, windows, tickers, out_dir):
 
 
 def fig_mean_vol(cfg, returns, runs, spec, out_dir):
+    from qlport.benchmarks import efficient_frontier
     from qlport.experiments import spec_benchmarks, spec_moments
     from qlport.evaluate import to_bps_yr
     s = next(x for x in cfg["experiments"]["run_matrix"] if x["name"] == spec)
@@ -228,6 +229,19 @@ def fig_mean_vol(cfg, returns, runs, spec, out_dir):
     cb = fig.colorbar(sc, ax=ax, pad=0.02)
     cb.set_label("Gap to best grid portfolio (bps/yr, capped at 300)", color=INK2)
     cb.outline.set_visible(False)
+    # efficient frontier (same long-only constraints as the agent)
+    front = efficient_frontier(m.mu, m.sigma, lower=cfg["investor"]["lower_bound"],
+                               upper=cfg["investor"]["upper_bound"])
+    f_mean = front @ m.mu * ann * 100
+    f_vol = np.sqrt(np.sum((front @ m.sigma) * front, 1) * ann) * 100
+    ax.plot(f_vol, f_mean, color=INK2, lw=1.2, zorder=3, label="Efficient frontier (long-only)")
+    # indifference curve through the optimum: mean% = CE*% + (gamma/2) * vol%^2 / 100.
+    # (The best grid portfolio's curve is only the discretization gap lower: invisible at this scale.)
+    vv = np.linspace(vol.min(), vol.max(), 200)
+    mm = b["v_star"] * ann * 100 + b["gamma"] / 2 * vv ** 2 / 100
+    keep = mm <= mean.max() * 1.05
+    ax.plot(vv[keep], mm[keep], color=INK, lw=1, ls="--", zorder=3,
+            label=f"Indifference curve through optimum (γ = {b['gamma']:g})")
     ws = b["w_star"]
     ax.scatter(np.sqrt(ws @ m.sigma @ ws * ann) * 100, ws @ m.mu * ann * 100, marker="*", s=220,
                color=INK, edgecolor="white", lw=1, zorder=4, label="Continuous optimum")
@@ -238,9 +252,61 @@ def fig_mean_vol(cfg, returns, runs, spec, out_dir):
                lw=1, zorder=6, label="Best grid portfolio")
     ax.set_xlabel("Annualized volatility (%)")
     ax.set_ylabel("Annualized mean excess return (%)")
-    ax.legend(fontsize=9, loc="lower right")
+    ax.set_ylim(min(mean.min(), 0) - 0.3, mean.max() * 1.08)
+    ax.legend(fontsize=8.5, loc="lower right")
     ax.set_title(f"All {len(grid):,} grid portfolios: {SPEC_LABELS.get(spec, spec)}")
     _save(fig, out_dir, f"mean_vol_{spec}")
+
+
+def fig_beliefs(cfg, returns, runs, spec, runs_dir, out_dir):
+    """Truth vs the agent's beliefs for one seed that found the best portfolio and one that missed."""
+    from qlport.experiments import run_file, spec_benchmarks, spec_moments
+    from qlport.evaluate import to_bps_yr
+    s = next(x for x in cfg["experiments"]["run_matrix"] if x["name"] == spec)
+    m = spec_moments(s, cfg, returns)
+    b = spec_benchmarks(s, cfg, m.mu, m.sigma)
+    ann, v, ib = cfg["calibration"]["annualization"], b["values"], b["best"]
+    true_gap = to_bps_yr(v[ib] - v, ann)
+    r = runs[runs["spec"] == spec].sort_values("seed")
+    picks = [("found the best portfolio", r[r["final_rank"] == 1]),
+             ("missed it", r[r["final_rank"] > 1])]
+    picks = [(t, d.iloc[0]) for t, d in picks if len(d)]
+    if not picks:
+        return
+    fig, axes = plt.subplots(1, len(picks), figsize=(5.2 * len(picks) + 1, 4.6), sharey=True, squeeze=False)
+    lim = 250
+    for ax, (title, row) in zip(axes[0], picks):
+        with np.load(run_file(runs_dir, spec, int(row["seed"]))) as z:
+            q, n = z["q"].astype(float), z["visits"]
+        fa = int(row["final_action"])
+        est_gap = to_bps_yr(q[fa] - q, ann)          # agent's view: how much worse than its pick
+        others = np.setdiff1d(np.arange(len(q)), [fa, ib])
+        ax.scatter(true_gap[others], est_gap[others], s=9, lw=0, color=INK2, alpha=0.45,
+                   label=f"Other portfolios (median {int(np.median(n[others])):,} visits)")
+        ax.plot([0, lim], [0, lim], color=INK, lw=1, ls="--", label="Agent's estimate = truth")
+        ax.scatter(true_gap[ib], est_gap[ib], marker="D", s=70, color=AQUA, edgecolor=INK, lw=0.8,
+                   zorder=5, label="True best grid portfolio")
+        ax.scatter(true_gap[fa], est_gap[fa], s=110, facecolor="none", edgecolor=ORANGE, lw=2.2,
+                   zorder=6, label="Agent's final pick")
+        if fa != ib:
+            ax.annotate(f"True best: {int(n[ib]):,} visits,\nestimated {est_gap[ib]:.0f} bps/yr worse than the pick\n"
+                        f"(truly {true_gap[fa]:.0f} bps/yr better)",
+                        xy=(true_gap[ib], est_gap[ib]), xytext=(25, est_gap[ib] + 110), fontsize=8.5,
+                        color=INK, arrowprops=dict(arrowstyle="->", color=INK, lw=0.8))
+            ax.annotate(f"Pick: {int(n[fa]):,} visits,\nestimate accurate",
+                        xy=(true_gap[fa], est_gap[fa]), xytext=(true_gap[fa] + 40, 45), fontsize=8.5,
+                        color=INK, arrowprops=dict(arrowstyle="->", color=INK, lw=0.8))
+        ax.set_xlim(-5, lim)
+        ax.set_ylim(-5, lim * 1.4)
+        ax.set_xlabel("True gap to best grid portfolio (bps/yr)")
+        ax.set_title(f"Seed {int(row['seed'])}: {title}", fontsize=11)
+    axes[0][0].set_ylabel("Agent's estimated gap to its own pick (bps/yr)")
+    axes[0][0].legend(fontsize=8.5, loc="upper left")
+    fig.suptitle(f"What the agent believes vs the truth: {SPEC_LABELS.get(spec, spec)} "
+                 f"(portfolios with true gap > {lim} off-chart)",
+                 x=0.01, ha="left", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out_dir, f"beliefs_{spec}")
 
 
 def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
@@ -262,4 +328,5 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     fig_discretization(pd.read_csv(tables / "grid_gaps_full.csv"), out)
     fig_optimal_weights(tables, list(cfg["calibration"]["windows"]), tickers, out)
     fig_mean_vol(cfg, returns, runs, main, out)
+    fig_beliefs(cfg, returns, runs, main, runs_dir, out)
     return sorted(p.name for p in out.glob("*.png"))

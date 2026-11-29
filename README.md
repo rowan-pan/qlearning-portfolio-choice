@@ -2,7 +2,7 @@
 
 Term project for FNCE 7370 (Fall 2026). The question: can a model-free Q-learning agent find a near-optimal long-only portfolio of nine ETFs using only simulated realized rewards, without ever seeing the expected returns or covariances? And how much of the remaining shortfall comes from the coarse weight grid (the **discretization gap**) versus incomplete learning (the **learning gap**)?
 
-> **Results: [results/SUMMARY.md](results/SUMMARY.md)** (numbers, tables, figures). Interpretation: [report/findings.md](report/findings.md).
+> **Results at a glance: [report/highlights.md](report/highlights.md)** (five takeaways, four charts). Full interpretation: [report/findings.md](report/findings.md). Every table and figure: [results/SUMMARY.md](results/SUMMARY.md).
 
 ## How it works
 

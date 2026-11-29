@@ -170,6 +170,8 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "",
            lockin_md(pd.read_csv(t / "lockin.csv"), cfg),
            "",
+           *([f"![Beliefs vs truth](figures/beliefs_{main}.png)", ""]
+             if (rd / "figures" / f"beliefs_{main}.png").exists() else []),
            "## Benchmarks and calibration",
            "![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)",
            "",

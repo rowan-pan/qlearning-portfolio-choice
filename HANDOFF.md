@@ -25,7 +25,7 @@ Speed: about 16 µs per episode on the 20% grid and 43 µs on the 10% grid. The 
 
 ## 3. Next steps
 
-1. Read results/SUMMARY.md and report/findings.md; fill the `[RESULT]` slots in report/slides_outline.md.
+1. Read report/highlights.md (one page), then report/findings.md; fill the `[RESULT]` slots in report/slides_outline.md.
 2. Write the report (10–15 pages) from findings.md and the figures.
 3. Decide D16. Optional ablations from findings §9: directed exploration (UCB or optimistic Q₀) and a budget curve (2×10⁵, 2×10⁶ episodes).
 
