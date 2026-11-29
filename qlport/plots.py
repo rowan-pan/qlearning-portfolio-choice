@@ -317,9 +317,13 @@ def fig_mean_vol(cfg, returns, runs, spec, out_dir):
     _save(fig, out_dir, f"mean_vol_{spec}")
 
 
-def fig_flat_top(cfg, returns, runs, spec, out_dir, x_asset="SPY", y_asset="GLD", rest="IEF"):
-    """Shortfall surface on the slice x_asset + y_asset + rest = 1 (other assets 0), with the 20% menu,
-    the near-optimal zone (within the threshold of the best menu portfolio), and seeds on the slice."""
+PICK_COLORS = ["#f47230", "#00b894", "#f2a600", "#ee7fac"]   # validated: orange, aqua, yellow, magenta
+
+
+def flat_top_base(ax, cfg, returns, spec, x_asset="SPY", y_asset="GLD", rest="IEF", colorbar_fig=None):
+    """Draw the shortfall surface on the slice x + y + rest = 1 (other assets 0), the near-optimal
+    zone, the 100 bps/yr contour, rest-asset guide lines, the menu points and the optimum.
+    Returns a context dict (benchmarks, moments, indices) or None if the assets are missing."""
     from qlport.benchmarks import mv_objective
     from qlport.evaluate import to_bps_yr
     from qlport.experiments import spec_benchmarks, spec_moments
@@ -327,79 +331,46 @@ def fig_flat_top(cfg, returns, runs, spec, out_dir, x_asset="SPY", y_asset="GLD"
     m = spec_moments(s_, cfg, returns)
     tk = list(m.tickers)
     if not {x_asset, y_asset, rest} <= set(tk):
-        return
+        return None
     b = spec_benchmarks(s_, cfg, m.mu, m.sigma)
     ann, g = cfg["calibration"]["annualization"], b["gamma"]
     thr = cfg["convergence"]["economic_threshold_bps_yr"]
     ix, iy, ir = tk.index(x_asset), tk.index(y_asset), tk.index(rest)
-    v_best = b["values"][b["best"]]
-    zone = float(to_bps_yr(b["v_star"] - v_best)) + thr        # shortfall vs optimum at the zone edge
+    zone = float(to_bps_yr(b["v_star"] - b["values"][b["best"]])) + thr   # zone edge, vs optimum
 
     n = 401
-    a = np.linspace(0, 1, n)
-    X, Y = np.meshgrid(a, a)
+    a_ = np.linspace(0, 1, n)
+    X, Y = np.meshgrid(a_, a_)
     W = np.zeros((n * n, len(tk)))
     W[:, ix], W[:, iy] = X.ravel(), Y.ravel()
     W[:, ir] = 1 - X.ravel() - Y.ravel()
     short = to_bps_yr(b["v_star"] - mv_objective(W, m.mu, m.sigma, g)).reshape(n, n)
     short = np.ma.masked_where(X + Y > 1 + 1e-9, short)
-
-    fig, ax = plt.subplots(figsize=(8.6, 7.2))
-    cmap = SEQ.reversed().copy()
-    cmap.set_bad("white")
-    im = ax.imshow(np.minimum(short, 300), origin="lower", extent=(0, 100, 0, 100), cmap=cmap,
-                   vmin=0, vmax=300, interpolation="bilinear")
+    # discrete shortfall bands: legible, and they keep GIF palettes small (accurate marker colors)
+    levels = [0, 10, 25, 50, 75, 100, 150, 200, 300]
+    band_colors = SEQ.reversed()(np.linspace(0, 1, len(levels) - 1))
+    im = ax.contourf(X * 100, Y * 100, np.minimum(short, 299.9), levels=levels, colors=band_colors,
+                     extend="neither")
     ax.contour(X * 100, Y * 100, short, levels=[zone], colors=[INK], linewidths=2)
     ax.contour(X * 100, Y * 100, short, levels=[100], colors=[INK2], linewidths=1, linestyles="--")
+    # guide lines for the implicit asset: rest = 100 - x - y
+    for r_ in (20, 40, 60, 80):
+        ax.plot([0, 100 - r_], [100 - r_, 0], color="white", lw=0.6, alpha=0.45, zorder=2)
+        ax.text(5, 100 - r_ - 5, f"{rest} {r_}%", rotation=-45, fontsize=8,
+                color="white", alpha=0.9, ha="center", va="center", zorder=2)
     ax.plot([0, 100], [100, 0], color=AXIS, lw=1)
-    cb = fig.colorbar(im, ax=ax, pad=0.02, shrink=0.8)
-    cb.set_label("Shortfall vs continuous optimum (bps/yr, capped at 300)", color=INK2)
-    cb.outline.set_visible(False)
-
-    # menu points on this slice
+    ax.text(51.5, 51.5, f"{rest} 0%", rotation=-45, fontsize=8, color=INK2, ha="center", va="center")
+    if colorbar_fig is not None:
+        cb = colorbar_fig.colorbar(im, ax=ax, pad=0.02, shrink=0.8)
+        cb.set_label("Shortfall vs continuous optimum (bps/yr; 300+ shown as 300)", color=INK2)
+        cb.outline.set_visible(False)
     grid = b["grid"]
     on = np.isclose(grid[:, [ix, iy, ir]].sum(1), 1)
     ax.scatter(grid[on, ix] * 100, grid[on, iy] * 100, s=28, color="white", edgecolor=INK2, lw=0.8,
-               zorder=4, label="20% menu portfolios (on this slice)")
+               zorder=4, label=f"20% menu portfolios ({x_asset}/{y_asset}/{rest} only)")
     ws = b["w_star"]
     ax.scatter(ws[ix] * 100, ws[iy] * 100, marker="*", s=320, color="white", edgecolor=INK, lw=1.2,
-               zorder=6, label=f"Continuous optimum ({ws[ix]:.0%} / {ws[iy]:.0%} / {ws[ir]:.0%})")
-
-    # seeds: ring only those whose final portfolio lies on the slice
-    r = runs[runs["spec"] == spec]
-    wcols = [f"w_{t}" for t in tk]
-    fw = r[wcols].to_numpy(float)
-    on_seed = np.isclose(fw[:, [ix, iy, ir]].sum(1), 1)
-    shortfall = (r["disc_gap_bps"] + r["learning_gap_bps"]).to_numpy()
-    pts = {}
-    for k in np.flatnonzero(on_seed):
-        key = (round(fw[k, ix] * 100), round(fw[k, iy] * 100))
-        pts.setdefault(key, []).append(shortfall[k])
-    for j, ((px, py), sh) in enumerate(sorted(pts.items())):
-        ax.scatter(px, py, s=260, facecolor="none", edgecolor=ORANGE, lw=2.4, zorder=5,
-                   label="Agent's final pick (seeds on this slice)" if j == 0 else None)
-        # label below-left of the ring, staggered so neighbouring labels never collide
-        ax.annotate(f"{len(sh)} seed{'s' if len(sh) > 1 else ''}: {sh[0]:.0f} bps/yr short",
-                    xy=(px, py), xytext=(px - 4, py - 14 - 8 * (j % 2)), fontsize=10.5, color=INK,
-                    ha="center", va="top", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8),
-                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9))
-    # menu points inside the zone that no seed chose
-    gs_short = to_bps_yr(b["v_star"] - b["values"])
-    for k in np.flatnonzero(on & (gs_short <= zone)):
-        key = (round(grid[k, ix] * 100), round(grid[k, iy] * 100))
-        if key not in pts:
-            ax.annotate(f"also near-optimal ({gs_short[k]:.0f} short);\nno seed chose it",
-                        xy=key, xytext=(key[0] + 6, key[1] + 7), fontsize=10, color=INK2,
-                        arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8),
-                        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9))
-    off = int((~on_seed).sum())
-    note = ""
-    if off:
-        off_short = shortfall[~on_seed]
-        rng = (f"{off_short.min():.1f}" if np.isclose(off_short.min(), off_short.max(), atol=0.05)
-               else f"{off_short.min():.1f}–{off_short.max():.1f}")
-        note = (f"\n{off} of {len(r)} seeds hold TIPS or LQD instead of {rest} (same {x_asset}/{y_asset}; "
-                f"{rng} bps/yr short; not on this slice).")
+               zorder=7, label=f"Continuous optimum ({x_asset} {ws[ix]:.0%} · {y_asset} {ws[iy]:.0%} · {rest} {ws[ir]:.0%})")
     ax.plot([], [], color=INK, lw=2, label=f"Near-optimal zone: within {thr:g} bps/yr of the best menu portfolio")
     ax.plot([], [], color=INK2, lw=1, ls="--", label="100 bps/yr shortfall")
     ax.set_xlim(0, 100)
@@ -408,11 +379,47 @@ def fig_flat_top(cfg, returns, runs, spec, out_dir, x_asset="SPY", y_asset="GLD"
     ax.grid(False)
     ax.set_xlabel(f"{x_asset} weight (%)")
     ax.set_ylabel(f"{y_asset} weight (%)")
-    ax.legend(fontsize=9, loc="upper right", bbox_to_anchor=(1.0, 1.0))
+    return {"b": b, "m": m, "tk": tk, "ix": ix, "iy": iy, "ir": ir, "zone": zone, "gamma": g,
+            "ann": ann, "on": on, "short_of": lambda w: float(to_bps_yr(b["v_star"] - mv_objective(
+                w, m.mu, m.sigma, g)))}
+
+
+def describe_weights(w, tickers, tol=1e-9) -> str:
+    return " · ".join(f"{t} {x:.0%}" for t, x in zip(tickers, w) if x > tol)
+
+
+def fig_flat_top(cfg, returns, runs, spec, out_dir, x_asset="SPY", y_asset="GLD", rest="IEF"):
+    """Flat-top slice with every distinct final pick of the spec's seeds, colored by portfolio."""
+    fig, ax = plt.subplots(figsize=(8.8, 7.6))
+    ctx = flat_top_base(ax, cfg, returns, spec, x_asset, y_asset, rest, colorbar_fig=fig)
+    if ctx is None:
+        plt.close(fig)
+        return
+    tk, ix, iy = ctx["tk"], ctx["ix"], ctx["iy"]
+    r = runs[runs["spec"] == spec]
+    fw = r[[f"w_{t}" for t in tk]].to_numpy(float)
+    picks = {}
+    for k, w in enumerate(fw):
+        picks.setdefault(tuple(np.round(w, 6)), []).append(int(r["seed"].iloc[k]))
+    # order: best (lowest shortfall) first; co-located picks get decreasing ring sizes
+    order = sorted(picks, key=lambda w: ctx["short_of"](np.array(w)))
+    sizes_at = {}
+    for j, w in enumerate(order):
+        w_ = np.array(w)
+        pos = (round(w_[ix] * 100), round(w_[iy] * 100))
+        size = [480, 260, 110][min(sizes_at.get(pos, 0), 2)]
+        sizes_at[pos] = sizes_at.get(pos, 0) + 1
+        seeds = picks[w]
+        ax.scatter(*pos, s=size, facecolor="none", edgecolor=PICK_COLORS[j % len(PICK_COLORS)], lw=2.6,
+                   zorder=5 + j,
+                   label=f"Final pick: {describe_weights(w_, tk)}, {ctx['short_of'](w_):.1f} short "
+                         f"({len(seeds)} seed{'s' if len(seeds) > 1 else ''})")
+    ax.legend(fontsize=8.6, loc="upper right", bbox_to_anchor=(1.0, 1.0))
     ax.set_title("The top is flat: many portfolios score almost the same")
-    ax.text(0, -0.17, f"Slice of the 9-asset problem: {x_asset} and {y_asset} on the axes, the rest in {rest}, "
-            f"other assets at 0. γ = {g:g}." + note, transform=ax.transAxes, fontsize=9, color=INK2,
-            va="top")
+    ax.text(0, -0.16, f"Background: {x_asset} and {y_asset} on the axes, the rest in {rest} (white guide lines), "
+            f"other assets at 0; γ = {ctx['gamma']:g}.\nRings at the same spot share {x_asset}/{y_asset} weights "
+            f"but hold a different bond; scores (bps/yr short of the optimum) are in the legend.",
+            transform=ax.transAxes, fontsize=9, color=INK2, va="top")
     _save(fig, out_dir, f"flat_top_{spec}")
 
 

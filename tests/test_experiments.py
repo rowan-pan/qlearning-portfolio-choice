@@ -120,3 +120,6 @@ def test_belief_animation_writes_gif(tmp_path):
     out = make_belief_gif(cfg, tmp_path, runs)
     assert len(out) == 1 and out[0].exists()
     assert Image.open(out[0]).n_frames >= 2
+    from qlport.animate import make_favorite_gif
+    fav = make_favorite_gif(cfg, tmp_path, r, runs)
+    assert len(fav) == 1 and fav[0].name == "favorite_path_seed1.gif" and Image.open(fav[0]).n_frames >= 2
