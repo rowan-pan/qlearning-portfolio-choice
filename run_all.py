@@ -5,7 +5,10 @@
 """
 import argparse
 
+import pandas as pd
+
 from qlport import diagnostics, plots, report
+from qlport.animate import make_belief_gif
 from qlport.config import load_config, validate_config
 from qlport.data import build_returns
 from qlport.experiments import run_matrix, trace_beliefs
@@ -29,6 +32,9 @@ def main() -> None:
     trace_beliefs(cfg, returns, results, reuse=args.reuse_runs, log=lambda s: print(s, flush=True))
     print("3/4 figures", flush=True)
     print(plots.make_all(cfg, returns, results))
+    gif = make_belief_gif(cfg, results, pd.read_csv(f"{results}/tables/runs_summary.csv"))
+    if gif:
+        print("animation ->", gif)
     print("4/4 summary ->", report.write_summary(cfg, results))
 
 
