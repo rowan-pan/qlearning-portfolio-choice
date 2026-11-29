@@ -182,6 +182,93 @@ def fig_ma_reward(cfg, runs_dir, runs: pd.DataFrame, out_dir):
     _save(fig, out_dir, "ma_reward")
 
 
+def fig_decide_vs_earn(cfg, runs_dir, runs: pd.DataFrame, spec, out_dir):
+    """Summary convergence figure: exploration rate (top) and, below, the true value of the agent's
+    current favorite (median of seeds, with counts of near-optimal seeds) vs what it actually earns."""
+    files = sorted(Path(runs_dir).glob(f"{spec}_seed*.npz"))
+    if not files:
+        return
+    ep, gap = _curves(runs_dir, spec, "greedy_gap_bps")
+    _, earn = _curves(runs_dir, spec, "ma_reward_bps")
+    r = runs[runs["spec"] == spec]
+    best = float(r["best_grid_ce_bps"].iloc[0])
+    thr = cfg["convergence"]["economic_threshold_bps_yr"]
+    a = cfg["agent"]
+    beta = np.log(a["eps0"] / a["eps_floor"]) / (a["eps_floor_at_fraction"] * a["n_episodes"])
+    eps = lambda e: np.maximum(a["eps0"] * np.exp(-beta * np.asarray(e, float)), a["eps_floor"])  # noqa: E731
+    e_half, e_tenth = np.log(a["eps0"] / 0.5) / beta, np.log(a["eps0"] / 0.1) / beta
+
+    val = best - gap                                  # true CE of each seed's favorite
+    med, med_gap = np.median(val, 0), np.median(gap, 0)
+    med_earn = np.median(earn, 0)
+    ok = med_gap <= thr
+    first = stays = None
+    if ok.any():
+        first = ep[np.argmax(ok)]
+        bad = np.flatnonzero(~ok)
+        stays = ep[bad.max() + 1] if len(bad) and bad.max() + 1 < len(ep) else first
+    n_seeds, n_found = len(files), int((r["final_rank"] == 1).sum())
+
+    fig = plt.figure(figsize=(10.5, 7.2))
+    gs = fig.add_gridspec(2, 1, height_ratios=[1, 3.6], hspace=0.08, bottom=0.2)
+    top = fig.add_subplot(gs[0])
+    ax = fig.add_subplot(gs[1], sharex=top)
+    x0, x1 = ep[0], ep[-1] * 1.05
+    bands = [(x0, e_half, "#eef3fb", "EXPLORE\nε > 50%"), (e_half, e_tenth, "#f3f1ec", "SHIFT\nε 50% → 10%"),
+             (e_tenth, x1, "#fbefe4", "EXPLOIT\nε < 10%")]
+    for a_ in (top, ax):
+        for lo, hi, c, _ in bands:
+            a_.axvspan(lo, hi, color=c, lw=0, zorder=0)
+    for lo, hi, _, lab in bands:
+        top.text(np.sqrt(lo * hi), 1.04, lab, transform=top.get_xaxis_transform(), ha="center", va="bottom",
+                 fontsize=9, fontweight="bold", color=INK, linespacing=1.1)
+    top.plot(ep, eps(ep) * 100, color=INK, lw=1.8)
+    top.set_ylim(0, 105)
+    top.set_yticks([0, 50, 100])
+    top.set_ylabel("Random tries\n(ε, %)", fontsize=9)
+    top.tick_params(labelbottom=False)
+
+    ax.plot(ep, med, color=BLUE, lw=2,
+            label=f"True value of its current favorite: median of {n_seeds} seeds (ends {med_gap[-1]:.0f} bps/yr "
+                  f"below the best; {n_found} of {n_seeds} seeds found it exactly)")
+    ax.fill_between(ep, np.clip(earn.min(0), 0, None), earn.max(0), color=ORANGE, alpha=0.15, lw=0)
+    ax.plot(ep, med_earn, color=ORANGE, lw=1.8,
+            label=f"What it actually earns: {cfg['evaluation']['ma_window']:,}-episode moving average incl. "
+                  f"exploration (median; seed range shaded)")
+    ax.axhline(best, color=INK, lw=1, ls="--")
+    ax.text(x0 * 1.1, best - 30, f"Best menu portfolio ({best:.0f})", fontsize=9.5, color=INK)
+    ax.set_xscale("log")
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(0, best * 1.2)
+    ax.set_xlabel("Training episode (log scale)")
+    ax.set_ylabel("Certainty equivalent (bps/yr)")
+
+    ax.text(x0 * 1.1, best * 1.115, f"Seeds within {thr:g} bps/yr of the best:", fontsize=9, color=BLUE,
+            va="center")
+    for e_mark in (4e5, 1e6, 1e7):
+        if e_mark > ep[-1]:
+            continue
+        i = int(np.searchsorted(ep, e_mark))
+        k = int((gap[:, i] <= thr).sum())
+        ax.annotate(f"{k}/{n_seeds}", xy=(ep[i], med[i]), xytext=(ep[i], best * 1.115), ha="center", va="center",
+                    fontsize=10, color=BLUE, fontweight="bold",
+                    arrowprops=dict(arrowstyle="-", color=BLUE, lw=0.8, alpha=0.5, shrinkA=6))
+    if first is not None:
+        ax.annotate(f"Median favorite near-optimal\nby ~{first / 1e3:.0f}K episodes; stays from\n"
+                    f"~{stays / 1e3:.0f}K, while still {eps(stays):.0%} random",
+                    xy=(first, med[np.searchsorted(ep, first)]), xytext=(x0 * 1.15, best * 0.74),
+                    fontsize=9.5, color=INK, arrowprops=dict(arrowstyle="->", color=INK, lw=0.9))
+    i_mid = int(np.searchsorted(ep, np.sqrt(e_half * e_tenth)))
+    ax.annotate("Earnings catch up\nas exploration fades", xy=(ep[i_mid], med_earn[i_mid]),
+                xytext=(ep[i_mid] * 1.6, best * 0.38), fontsize=9.5, color=INK,
+                arrowprops=dict(arrowstyle="->", color=INK, lw=0.9))
+    ax.legend(fontsize=8.6, loc="upper left", bbox_to_anchor=(-0.08, -0.13), ncol=1)
+    ax.text(-0.08, -0.27, "Early favorites can be far worse than shown (the axis is cut at 0).",
+            transform=ax.transAxes, fontsize=8.5, color=INK2, va="top")
+    top.set_title("The agent decides while exploring; exploiting only cashes in", pad=34)
+    _save(fig, out_dir, f"decide_vs_earn_{spec}")
+
+
 def fig_regret(runs_dir, out_dir):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
     for spec, c in _grid_specs(runs_dir).items():
@@ -368,6 +455,12 @@ def flat_top_base(ax, cfg, returns, spec, x_asset="SPY", y_asset="GLD", rest="IE
     on = np.isclose(grid[:, [ix, iy, ir]].sum(1), 1)
     ax.scatter(grid[on, ix] * 100, grid[on, iy] * 100, s=28, color="white", edgecolor=INK2, lw=0.8,
                zorder=4, label=f"20% menu portfolios ({x_asset}/{y_asset}/{rest} only)")
+    ib = b["best"]
+    if on[ib]:
+        wb = grid[ib]
+        ax.scatter(wb[ix] * 100, wb[iy] * 100, marker="D", s=80, color="white", edgecolor=INK, lw=1.3, zorder=12,
+                   label=f"Best menu portfolio ({describe_weights(wb, tk)}; "
+                         f"{float(to_bps_yr(b['values'][ib])):.0f} bps/yr)")
     ws = b["w_star"]
     ax.scatter(ws[ix] * 100, ws[iy] * 100, marker="*", s=320, color="white", edgecolor=INK, lw=1.2,
                zorder=7, label=f"Continuous optimum ({x_asset} {ws[ix]:.0%} · {y_asset} {ws[iy]:.0%} · {rest} {ws[ir]:.0%})")
@@ -573,6 +666,7 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     fig_gap_decomposition(runs, specs, out)
     fig_correlation(tables, out)
     fig_ma_reward(cfg, runs_dir, runs, out)
+    fig_decide_vs_earn(cfg, runs_dir, runs, main, out)
     fig_learning_curves(runs_dir, cfg["convergence"]["economic_threshold_bps_yr"], out)
     fig_regret(runs_dir, out)
     fig_convergence(runs, specs, cfg["agent"]["n_episodes"], out)

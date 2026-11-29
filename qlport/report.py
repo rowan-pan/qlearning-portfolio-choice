@@ -166,6 +166,10 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "across portfolios (common random numbers); \"gap ± SE\" is the paired standard error.",
            "",
            "## Convergence speed",
+           *([f"![Decide vs earn](figures/decide_vs_earn_{main}.png)", "",
+              "Summary: the agent's favorite becomes near-optimal while it is still exploring heavily; "
+              "earnings catch up only as exploration fades. Detail charts follow.", ""]
+             if (rd / "figures" / f"decide_vs_earn_{main}.png").exists() else []),
            "![Learning curves](figures/learning_curves.png)",
            "",
            *(["![Moving-average reward](figures/ma_reward.png)", "",

@@ -218,8 +218,6 @@ def _favorite_gif(cfg, tr, an, seed, results_dir, returns) -> Path | None:
     rank[np.argsort(-vals)] = np.arange(1, len(vals) + 1)
     short = to_bps_yr(b["v_star"] - vals)
     ib = b["best"]
-    ax.scatter(grid[ib, ix] * 100, grid[ib, iy] * 100, marker="D", s=90, color="white", edgecolor=INK,
-               lw=1.2, zorder=6)
 
     a = cfg["agent"]
     beta = np.log(a["eps0"] / a["eps_floor"]) / (a["eps_floor_at_fraction"] * a["n_episodes"])

@@ -77,6 +77,10 @@ Exact values from μ and Σ, plus a fresh simulated sample of 100,000 days (neve
 `learned_mean` averages the 10 seeds' final weights. Simulated values share one return sample across portfolios (common random numbers); "gap ± SE" is the paired standard error.
 
 ## Convergence speed
+![Decide vs earn](figures/decide_vs_earn_baseline.png)
+
+Summary: the agent's favorite becomes near-optimal while it is still exploring heavily; earnings catch up only as exploration fades. Detail charts follow.
+
 ![Learning curves](figures/learning_curves.png)
 
 ![Moving-average reward](figures/ma_reward.png)
