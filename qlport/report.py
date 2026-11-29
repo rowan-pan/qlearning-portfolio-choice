@@ -134,6 +134,8 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "",
            f"![Mean-volatility view of every grid portfolio](figures/mean_vol_{main}.png)",
            "",
+           *([f"![The top is flat](figures/flat_top_{main}.png)", ""]
+             if (rd / "figures" / f"flat_top_{main}.png").exists() else []),
            md_table(rb[["seed", "final_rank", "learning_gap_bps", "l1_to_wstar", "l1_to_best_grid"]
                        + [c for c in rb.columns if c.startswith("w_")]].rename(
                columns=lambda c: c[2:] if c.startswith("w_") else c),

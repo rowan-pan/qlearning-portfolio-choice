@@ -32,6 +32,8 @@ Gaps in bps/yr. "econ. converged" = seeds whose greedy portfolio stays within th
 
 ![Mean-volatility view of every grid portfolio](figures/mean_vol_baseline.png)
 
+![The top is flat](figures/flat_top_baseline.png)
+
 | seed | final_rank | learning_gap_bps | l1_to_wstar | l1_to_best_grid | SPY | EFA | EEM | IEF | LQD | TIP | GLD | VNQ | DBC |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0 | 5 | 24.1 | 0.31 | 0.40 | 60% | 0% | 0% | 0% | 0% | 0% | 40% | 0% | 0% |

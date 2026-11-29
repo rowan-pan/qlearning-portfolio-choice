@@ -317,6 +317,105 @@ def fig_mean_vol(cfg, returns, runs, spec, out_dir):
     _save(fig, out_dir, f"mean_vol_{spec}")
 
 
+def fig_flat_top(cfg, returns, runs, spec, out_dir, x_asset="SPY", y_asset="GLD", rest="IEF"):
+    """Shortfall surface on the slice x_asset + y_asset + rest = 1 (other assets 0), with the 20% menu,
+    the near-optimal zone (within the threshold of the best menu portfolio), and seeds on the slice."""
+    from qlport.benchmarks import mv_objective
+    from qlport.evaluate import to_bps_yr
+    from qlport.experiments import spec_benchmarks, spec_moments
+    s_ = next(x for x in cfg["experiments"]["run_matrix"] if x["name"] == spec)
+    m = spec_moments(s_, cfg, returns)
+    tk = list(m.tickers)
+    if not {x_asset, y_asset, rest} <= set(tk):
+        return
+    b = spec_benchmarks(s_, cfg, m.mu, m.sigma)
+    ann, g = cfg["calibration"]["annualization"], b["gamma"]
+    thr = cfg["convergence"]["economic_threshold_bps_yr"]
+    ix, iy, ir = tk.index(x_asset), tk.index(y_asset), tk.index(rest)
+    v_best = b["values"][b["best"]]
+    zone = float(to_bps_yr(b["v_star"] - v_best)) + thr        # shortfall vs optimum at the zone edge
+
+    n = 401
+    a = np.linspace(0, 1, n)
+    X, Y = np.meshgrid(a, a)
+    W = np.zeros((n * n, len(tk)))
+    W[:, ix], W[:, iy] = X.ravel(), Y.ravel()
+    W[:, ir] = 1 - X.ravel() - Y.ravel()
+    short = to_bps_yr(b["v_star"] - mv_objective(W, m.mu, m.sigma, g)).reshape(n, n)
+    short = np.ma.masked_where(X + Y > 1 + 1e-9, short)
+
+    fig, ax = plt.subplots(figsize=(8.6, 7.2))
+    cmap = SEQ.reversed().copy()
+    cmap.set_bad("white")
+    im = ax.imshow(np.minimum(short, 300), origin="lower", extent=(0, 100, 0, 100), cmap=cmap,
+                   vmin=0, vmax=300, interpolation="bilinear")
+    ax.contour(X * 100, Y * 100, short, levels=[zone], colors=[INK], linewidths=2)
+    ax.contour(X * 100, Y * 100, short, levels=[100], colors=[INK2], linewidths=1, linestyles="--")
+    ax.plot([0, 100], [100, 0], color=AXIS, lw=1)
+    cb = fig.colorbar(im, ax=ax, pad=0.02, shrink=0.8)
+    cb.set_label("Shortfall vs continuous optimum (bps/yr, capped at 300)", color=INK2)
+    cb.outline.set_visible(False)
+
+    # menu points on this slice
+    grid = b["grid"]
+    on = np.isclose(grid[:, [ix, iy, ir]].sum(1), 1)
+    ax.scatter(grid[on, ix] * 100, grid[on, iy] * 100, s=28, color="white", edgecolor=INK2, lw=0.8,
+               zorder=4, label="20% menu portfolios (on this slice)")
+    ws = b["w_star"]
+    ax.scatter(ws[ix] * 100, ws[iy] * 100, marker="*", s=320, color="white", edgecolor=INK, lw=1.2,
+               zorder=6, label=f"Continuous optimum ({ws[ix]:.0%} / {ws[iy]:.0%} / {ws[ir]:.0%})")
+
+    # seeds: ring only those whose final portfolio lies on the slice
+    r = runs[runs["spec"] == spec]
+    wcols = [f"w_{t}" for t in tk]
+    fw = r[wcols].to_numpy(float)
+    on_seed = np.isclose(fw[:, [ix, iy, ir]].sum(1), 1)
+    shortfall = (r["disc_gap_bps"] + r["learning_gap_bps"]).to_numpy()
+    pts = {}
+    for k in np.flatnonzero(on_seed):
+        key = (round(fw[k, ix] * 100), round(fw[k, iy] * 100))
+        pts.setdefault(key, []).append(shortfall[k])
+    for j, ((px, py), sh) in enumerate(sorted(pts.items())):
+        ax.scatter(px, py, s=260, facecolor="none", edgecolor=ORANGE, lw=2.4, zorder=5,
+                   label="Agent's final pick (seeds on this slice)" if j == 0 else None)
+        # label below-left of the ring, staggered so neighbouring labels never collide
+        ax.annotate(f"{len(sh)} seed{'s' if len(sh) > 1 else ''}: {sh[0]:.0f} bps/yr short",
+                    xy=(px, py), xytext=(px - 4, py - 14 - 8 * (j % 2)), fontsize=10.5, color=INK,
+                    ha="center", va="top", arrowprops=dict(arrowstyle="-", color=INK, lw=0.8),
+                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9))
+    # menu points inside the zone that no seed chose
+    gs_short = to_bps_yr(b["v_star"] - b["values"])
+    for k in np.flatnonzero(on & (gs_short <= zone)):
+        key = (round(grid[k, ix] * 100), round(grid[k, iy] * 100))
+        if key not in pts:
+            ax.annotate(f"also near-optimal ({gs_short[k]:.0f} short);\nno seed chose it",
+                        xy=key, xytext=(key[0] + 6, key[1] + 7), fontsize=10, color=INK2,
+                        arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8),
+                        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9))
+    off = int((~on_seed).sum())
+    note = ""
+    if off:
+        off_short = shortfall[~on_seed]
+        rng = (f"{off_short.min():.1f}" if np.isclose(off_short.min(), off_short.max(), atol=0.05)
+               else f"{off_short.min():.1f}–{off_short.max():.1f}")
+        note = (f"\n{off} of {len(r)} seeds hold TIPS or LQD instead of {rest} (same {x_asset}/{y_asset}; "
+                f"{rng} bps/yr short; not on this slice).")
+    ax.plot([], [], color=INK, lw=2, label=f"Near-optimal zone: within {thr:g} bps/yr of the best menu portfolio")
+    ax.plot([], [], color=INK2, lw=1, ls="--", label="100 bps/yr shortfall")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.set_aspect("equal")
+    ax.grid(False)
+    ax.set_xlabel(f"{x_asset} weight (%)")
+    ax.set_ylabel(f"{y_asset} weight (%)")
+    ax.legend(fontsize=9, loc="upper right", bbox_to_anchor=(1.0, 1.0))
+    ax.set_title("The top is flat: many portfolios score almost the same")
+    ax.text(0, -0.17, f"Slice of the 9-asset problem: {x_asset} and {y_asset} on the axes, the rest in {rest}, "
+            f"other assets at 0. γ = {g:g}." + note, transform=ax.transAxes, fontsize=9, color=INK2,
+            va="top")
+    _save(fig, out_dir, f"flat_top_{spec}")
+
+
 def fig_beliefs(cfg, returns, runs, spec, runs_dir, out_dir):
     """Truth vs the agent's beliefs for one seed that found the best portfolio and one that missed."""
     from qlport.experiments import run_file, spec_benchmarks, spec_moments
@@ -473,6 +572,7 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     fig_discretization(pd.read_csv(tables / "grid_gaps_full.csv"), out)
     fig_optimal_weights(tables, list(cfg["calibration"]["windows"]), tickers, out)
     fig_mean_vol(cfg, returns, runs, main, out)
+    fig_flat_top(cfg, returns, runs, main, out)
     fig_beliefs(cfg, returns, runs, main, runs_dir, out)
     fig_belief_trace(cfg, runs_dir, out, runs)
     return sorted(p.name for p in out.glob("*.png"))

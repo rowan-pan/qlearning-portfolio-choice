@@ -41,7 +41,8 @@ def test_full_pipeline_writes_figures_and_summary(tmp_path):
     write_tables(tables, meta, tmp_path / "tables")
     run_matrix(cfg, r, tmp_path, log=lambda s: None)
     figs = make_all(cfg, r, tmp_path)
-    assert {"gap_decomposition.png", "weights_tiny.png", "mean_vol_tiny.png", "correlation.png"} <= set(figs)
+    assert {"gap_decomposition.png", "weights_tiny.png", "mean_vol_tiny.png", "correlation.png",
+            "flat_top_tiny.png"} <= set(figs)
     text = write_summary(cfg, tmp_path).read_text()
     assert "## Headline" in text and "figures/weights_tiny.png" in text
     assert "Absolute weight differences by asset" in text and "figures/correlation.png" in text
