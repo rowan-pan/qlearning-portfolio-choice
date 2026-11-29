@@ -92,11 +92,40 @@ Stateless ε-greedy Q-learning. With discount 0 and learning rate 1/visits, Q(a)
 | `summary_table(returns, annualization)` | Annualized mean, volatility, Sharpe ratio, skewness, excess kurtosis |
 | `correlation_matrix(returns)`, `condition_number(sigma)` | Diagnostics for the report |
 
-### `evaluate.py` (planned)
-Allowed to use μ and Σ. Computes average learned weights on a fresh sample, exact and simulated performance, weight distances (L1, L2, per asset), discretization and learning gaps, pseudo-regret, and episodes needed to reach the optimality threshold.
+### `diagnostics.py` (implemented)
+Run with `python -m qlport.diagnostics`. Writes to `results/tables/`: summary stats per calibration window, active assets by γ per window, the correlation matrix, `grid_gaps_full.csv` (discretization gap, gaps to grid ranks 2/5/10/20, portfolio counts within 5/10/25 bps/yr of the best, visits needed to separate #1 from #2), and `calibration_meta.json` (N, condition numbers, cleaning report).
 
-### `plots.py`, `experiments.py` (planned)
-Figures for the report, and the run matrix (grid × γ × calibration window × seed) that `run_all.py` drives.
+### `evaluate.py` (implemented)
+Allowed to use μ and Σ.
+
+| Function | Purpose |
+|---|---|
+| `to_bps_yr(v)` | Daily certainty equivalent → bps per year |
+| `weight_distances(a, b)` | L1, L2, and largest per-asset difference |
+| `exact_performance(w, mu, sigma, gamma)` | Annualized mean, volatility, CE (bps/yr) |
+| `simulated_performance(W, returns, gamma)` | Realized stats of several portfolios on one fresh sample, with standard errors |
+| `action_rank(values, idx)` | Rank of an action on the grid (1 = best) |
+| `econ_convergence(greedy_history, gaps, threshold)` | First episode after which the greedy action stays within the threshold to the end |
+| `cumulative_regret`, `moving_average_at`, `thin_points` | Curves stored at every `thin_every` episodes |
+
+### `experiments.py` (implemented)
+Run with `python -m qlport.experiments [--reuse-runs]`.
+
+| Function | Purpose |
+|---|---|
+| `agent_config(cfg)` | Builds `AgentConfig`: β = ln(ε₀/floor)/(0.5·N); convergence window = 1% of N |
+| `spec_benchmarks(spec, cfg, mu, sigma)` | Grid, exact values, best grid action, continuous optimum |
+| `run_one(job)` | Trains one (spec, seed) in a worker process, evaluates it, and saves `results/runs/<spec>_seed<k>.npz` |
+| `run_matrix(cfg, returns, results_dir, reuse)` | All specs × seeds across `n_workers` processes. Writes `runs_summary`, `spec_summary`, `performance`, `weights` tables |
+| `evaluate_specs(cfg, returns, runs)` | Exact + fresh-sample performance of benchmarks and learned portfolios (common random numbers within a spec) |
+
+Seeds: `SeedSequence(seed).spawn(2)` gives the environment and agent streams, and every spec uses the same seeds. The evaluation sample uses `seeds.eval_master`.
+
+### `plots.py` and `report.py` (implemented)
+`plots.make_all(cfg, returns, results_dir)` writes 8 PNGs to `results/figures/`: weights, gap decomposition, learning curves, regret, convergence, discretization gap, optimal weights by γ, and the mean–volatility view of every grid portfolio. Colors come from a validated colorblind-safe palette. `report.write_summary(cfg, results_dir)` writes `results/SUMMARY.md`, generated from the tables.
+
+### `run_all.py` (repo root)
+`python run_all.py` runs diagnostics → training → tables → figures → SUMMARY.md. `--reuse-runs` skips training when run files exist.
 
 ## A typical call sequence
 

@@ -32,8 +32,21 @@ def realized_mv_reward(port_returns, gamma: float, ddof: int = 1):
 
 
 def make_reward_fn(env: GaussianEnv, gamma: float, K: int, rng: np.random.Generator,
-                   ddof: int = 1) -> Callable[[np.ndarray], float]:
-    """Return reward_fn(weights) -> float. The agent sees only this callable."""
+                   ddof: int = 1, batch: int = 4096) -> Callable[[np.ndarray], float]:
+    """Return reward_fn(weights) -> float. The agent sees only this callable.
+
+    Standard normals are drawn in blocks of `batch` episodes for speed; each call
+    consumes one K x n block, so results depend only on the seed.
+    """
+    mu, chol_t = env._mu, env._chol.T
+    state = {"z": None, "i": batch}
+
     def reward_fn(weights: np.ndarray) -> float:
-        return float(realized_mv_reward(env.sample_returns(K, rng) @ weights, gamma, ddof))
+        if state["i"] == batch:
+            state["z"] = rng.standard_normal((batch, K, env.n_assets))
+            state["i"] = 0
+        z = state["z"][state["i"]]
+        state["i"] += 1
+        port = mu @ weights + z @ (chol_t @ weights)       # = (mu + z L') w
+        return float(realized_mv_reward(port, gamma, ddof))
     return reward_fn

@@ -1,0 +1,30 @@
+{
+  "windows": {
+    "full": {
+      "start": "2006-02-07",
+      "end": "2025-12-31",
+      "n_obs": 5007,
+      "cond_sigma": 266.48656746162106
+    },
+    "early": {
+      "start": "2006-02-07",
+      "end": "2015-12-31",
+      "n_obs": 2493,
+      "cond_sigma": 326.6299052223087
+    },
+    "late": {
+      "start": "2016-01-04",
+      "end": "2025-12-31",
+      "n_obs": 2514,
+      "cond_sigma": 193.81095504746608
+    }
+  },
+  "data_report": {
+    "first_return": "2006-02-07",
+    "last_return": "2025-12-31",
+    "n_obs": 5007,
+    "dropped_dates_missing_price": 0,
+    "dropped_dates_missing_rf": 0,
+    "download_date": "2026-11-28"
+  }
+}

@@ -23,7 +23,7 @@ calibration:
   annualization: 252
 
 investor:
-  gamma: 5                     # TEAM: confirm baseline
+  gamma: 5                     # D6
   gamma_robustness: [2, 10]
   gamma_diagnostic: [1, 2, 3, 5, 7, 10, 20]   # active-asset table only
   lower_bound: 0.0
@@ -36,36 +36,42 @@ actions:
     robustness: 0.10
 
 agent:
-  K: 20                        # TEAM: confirm, with rationale
+  K: 20                        # D7
   discount: 0.0
   learning_rate: inverse_visits
   eps0: 1.0
-  beta: null                   # TEAM
   eps_floor: 0.01
-  q_init: 0.0                  # TEAM: confirm
-  tie_break: null              # TEAM: random | random_fixed | first
+  eps_floor_at_fraction: 0.5   # D9: beta = ln(eps0/eps_floor) / (0.5 * N)
+  q_init: 0.0                  # D10
+  tie_break: random_fixed      # D11
   variance_ddof: 1
-  n_episodes:
-    prototype: null            # TEAM
-    baseline: null
-    robustness: null
-  stop_at_convergence: null    # TEAM
+  n_episodes: 20000000         # D8: same budget for every grid
+  stop_at_convergence: false   # D12c
 
 convergence:
-  greedy_unchanged_window: 5000      # TEAM: confirm or scale to |A|
-  economic_threshold_bps_yr: null    # TEAM
+  greedy_unchanged_fraction: 0.01    # D12a: 1% of N
+  economic_threshold_bps_yr: 25      # D12b
 
 evaluation:
-  n_eval_days: null            # TEAM
-  policy: null                 # TEAM: greedy | eps_greedy
-  ma_window: null              # TEAM
+  n_eval_days: 100000          # D13
+  policy: greedy
+  thin_every: 10000            # store learning curves every 10k episodes
+  ma_window: 100000            # moving-average window for reward curves
 
 seeds:
   train: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-  eval_master: null            # TEAM: must not be in seeds.train
+  eval_master: 20261128
 
-experiments:
-  run_matrix: null             # TEAM
+experiments:                   # D15: 7 specs x 10 seeds
+  n_workers: 6
+  run_matrix:
+    - {name: baseline,        grid: baseline,   gamma: 5,  window: full}
+    - {name: grid_25pct,      grid: prototype,  gamma: 5,  window: full}
+    - {name: grid_10pct,      grid: robustness, gamma: 5,  window: full}
+    - {name: gamma_2,         grid: baseline,   gamma: 2,  window: full}
+    - {name: gamma_10,        grid: baseline,   gamma: 10, window: full}
+    - {name: window_early,    grid: baseline,   gamma: 5,  window: early}
+    - {name: window_late,     grid: baseline,   gamma: 5,  window: late}
 
 output:
   results_dir: results

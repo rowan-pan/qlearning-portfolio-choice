@@ -15,8 +15,13 @@ def test_config_loads_and_structure_valid():
     assert cfg["agent"]["discount"] == 0.0
 
 
+def test_committed_config_is_complete():
+    validate_config(load_config(ROOT / "config.yaml"), require_complete=True)
+
+
 def test_open_decisions_block_full_run():
-    cfg = load_config(ROOT / "config.yaml")
+    cfg = copy.deepcopy(load_config(ROOT / "config.yaml"))
+    cfg["agent"]["K"] = None
     with pytest.raises(ValueError, match="open team decisions"):
         validate_config(cfg, require_complete=True)
 

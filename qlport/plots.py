@@ -1,0 +1,261 @@
+"""Report figures -> results/figures/ (static PNG, 200 dpi).
+
+Palette: validated categorical slots blue/orange/aqua (all-pairs CVD-safe; orange and
+aqua are below 3:1 contrast, so every chart has a legend and the numbers are in the
+tables). Sequential encodings use a single blue ramp.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+SEQ = LinearSegmentedColormap.from_list("blue", ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"])
+GRID_COLORS = {"grid_25pct": BLUE, "baseline": ORANGE, "grid_10pct": AQUA}
+GRID_LABELS = {"grid_25pct": "25% grid (495)", "baseline": "20% grid (1,287)", "grid_10pct": "10% grid (43,758)"}
+SPEC_LABELS = {"baseline": "Baseline: 20% grid, γ=5", "grid_25pct": "25% grid", "grid_10pct": "10% grid",
+               "gamma_2": "γ = 2", "gamma_10": "γ = 10", "window_early": "Window 2006–15",
+               "window_late": "Window 2016–25"}
+
+
+def _style():
+    plt.rcParams.update({
+        "figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
+        "font.family": "sans-serif", "font.size": 10, "text.color": INK,
+        "axes.edgecolor": AXIS, "axes.linewidth": 0.8, "axes.labelcolor": INK2,
+        "axes.titlesize": 12, "axes.titleweight": "bold", "axes.titlelocation": "left",
+        "axes.spines.top": False, "axes.spines.right": False,
+        "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
+        "xtick.color": INK2, "ytick.color": INK2, "legend.frameon": False,
+        "lines.linewidth": 2,
+    })
+
+
+def _save(fig, out_dir, name):
+    fig.savefig(Path(out_dir) / f"{name}.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
+def _curves(runs_dir, spec, key):
+    files = sorted(Path(runs_dir).glob(f"{spec}_seed*.npz"))
+    data = []
+    for f in files:
+        with np.load(f) as z:
+            ep, y = z["episode"], z[key]
+        data.append(y)
+    return ep, np.vstack(data)
+
+
+# ---------------------------------------------------------------- figures
+def fig_weights(weights: pd.DataFrame, runs: pd.DataFrame, spec: str, tickers, out_dir):
+    w = weights[weights["spec"] == spec].set_index("portfolio")
+    seeds = runs[runs["spec"] == spec][[f"w_{t}" for t in tickers]].to_numpy()
+    x = np.arange(len(tickers))
+    bw = 0.26
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    series = [("continuous", "Continuous optimum", BLUE), ("best_grid", "Best grid portfolio", ORANGE),
+              ("learned_mean", "Learned (mean of 10 seeds)", AQUA)]
+    for i, (key, label, c) in enumerate(series):
+        ax.bar(x + (i - 1) * bw, w.loc[key, list(tickers)].to_numpy(float), bw - 0.03, color=c, label=label)
+    ax.vlines(x + bw, seeds.min(0), seeds.max(0), color=INK, lw=1.2, label="Learned: seed range")
+    ax.set_xticks(x, tickers)
+    ax.set_ylabel("Portfolio weight")
+    ax.set_ylim(0, 1)
+    ax.grid(axis="x", visible=False)
+    h, lab = ax.get_legend_handles_labels()
+    order = [lab.index(s[1]) for s in series] + [lab.index("Learned: seed range")]
+    ax.legend([h[i] for i in order], [lab[i] for i in order], ncol=4, loc="upper center",
+              bbox_to_anchor=(0.5, 1.13), fontsize=9)
+    ax.set_title(f"Portfolio weights: {SPEC_LABELS.get(spec, spec)}", pad=34)
+    _save(fig, out_dir, f"weights_{spec}")
+
+
+def fig_gap_decomposition(runs: pd.DataFrame, specs, out_dir):
+    fig, ax = plt.subplots(figsize=(9, 0.6 * len(specs) + 1.6))
+    y = np.arange(len(specs))[::-1]
+    for yi, s in zip(y, specs):
+        r = runs[runs["spec"] == s]
+        disc = r["disc_gap_bps"].iloc[0]
+        learn_med = r["learning_gap_bps"].median()
+        ax.barh(yi, disc, 0.5, color=BLUE, label="Discretization gap" if yi == y[0] else None)
+        ax.barh(yi, learn_med, 0.5, left=disc + 0.6, color=ORANGE,
+                label="Learning gap (median seed)" if yi == y[0] else None)
+        ax.scatter(disc + r["learning_gap_bps"], np.full(len(r), yi), s=14, color=INK, zorder=3,
+                   label="Total gap, each seed" if yi == y[0] else None)
+    ax.set_yticks(y, [SPEC_LABELS.get(s, s) for s in specs])
+    ax.set_xlabel("Certainty-equivalent shortfall vs continuous optimum (bps/yr)")
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower right", fontsize=9)
+    ax.set_title("Where the shortfall comes from")
+    _save(fig, out_dir, "gap_decomposition")
+
+
+def _grid_specs(runs_dir):
+    return {s: c for s, c in GRID_COLORS.items() if any(Path(runs_dir).glob(f"{s}_seed*.npz"))}
+
+
+def fig_learning_curves(runs_dir, threshold, out_dir):
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    ep = np.array([1])
+    for spec, c in _grid_specs(runs_dir).items():
+        ep, y = _curves(runs_dir, spec, "greedy_gap_bps")
+        ax.fill_between(ep, y.min(0), y.max(0), color=c, alpha=0.15, lw=0)
+        ax.plot(ep, np.median(y, 0), color=c, label=GRID_LABELS[spec] + ": median, seed range shaded")
+    ax.axhline(threshold, color=INK2, lw=1)
+    ax.text(ep[0], threshold * 1.15, f"{threshold:g} bps/yr threshold", color=INK2, fontsize=9)
+    ax.set_xscale("log")
+    ax.set_yscale("symlog", linthresh=1)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Training episode (log scale)")
+    ax.set_ylabel("Gap to best grid portfolio (bps/yr, symlog)")
+    ax.legend(fontsize=9, loc="lower left")
+    ax.set_title("Learning curves: gap of the agent's current pick")
+    _save(fig, out_dir, "learning_curves")
+
+
+def fig_regret(runs_dir, out_dir):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+    for spec, c in _grid_specs(runs_dir).items():
+        ep, cum = _curves(runs_dir, spec, "cum_regret_bps")
+        axes[0].plot(ep, np.median(cum, 0) / 1e9, color=c, label=GRID_LABELS[spec])
+        axes[0].fill_between(ep, cum.min(0) / 1e9, cum.max(0) / 1e9, color=c, alpha=0.15, lw=0)
+        avg = cum / ep
+        axes[1].plot(ep, np.median(avg, 0), color=c, label=GRID_LABELS[spec])
+    axes[0].set_xlabel("Training episode")
+    axes[0].set_ylabel("Cumulative regret (billion bps/yr × episodes)")
+    axes[0].set_title("Cumulative regret vs best grid portfolio")
+    axes[1].set_xscale("log")
+    axes[1].set_yscale("log")
+    axes[1].set_xlabel("Training episode (log scale)")
+    axes[1].set_ylabel("Average regret per episode so far (bps/yr)")
+    axes[1].set_title("Average regret per episode")
+    axes[0].legend(fontsize=9)
+    fig.tight_layout()
+    _save(fig, out_dir, "regret")
+
+
+def fig_convergence(runs: pd.DataFrame, specs, n_episodes, out_dir):
+    fig, ax = plt.subplots(figsize=(9, 0.55 * len(specs) + 1.6))
+    y = np.arange(len(specs))[::-1]
+    never_x = n_episodes * 1.6
+    labeled = False
+    for yi, s in zip(y, specs):
+        r = runs[runs["spec"] == s]
+        conv = r["econ_conv_episode"].dropna().to_numpy()
+        if len(conv):
+            jitter = np.linspace(-0.15, 0.15, len(conv)) if len(conv) > 1 else np.zeros(1)
+            ax.scatter(conv, yi + jitter, s=22, color=BLUE, zorder=3,
+                       label=None if labeled else "Seed reaches threshold for good")
+            labeled = True
+        n_never = int(r["econ_conv_episode"].isna().sum())
+        if n_never:
+            ax.text(never_x, yi, f"{n_never} never", va="center", color=INK2, fontsize=9)
+    ax.axvline(n_episodes, color=AXIS, lw=1)
+    ax.text(n_episodes, y[0] + 0.55, "end of training", color=INK2, fontsize=8, ha="right")
+    ax.set_xscale("log")
+    ax.set_xlim(left=max(1, n_episodes / 1e4), right=n_episodes * 4)
+    ax.set_ylim(-0.6, len(specs) - 0.2)
+    ax.set_yticks(y, [SPEC_LABELS.get(s, s) for s in specs])
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("Episodes until the greedy portfolio stays within the threshold (log scale)")
+    ax.legend(loc="upper left", fontsize=9)
+    ax.set_title("Economic convergence by spec (each dot is a seed)")
+    _save(fig, out_dir, "convergence")
+
+
+def fig_discretization(grid_gaps: pd.DataFrame, out_dir):
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for gamma, c in zip(sorted(grid_gaps["gamma"].unique()), [BLUE, ORANGE, AQUA]):
+        g = grid_gaps[grid_gaps["gamma"] == gamma].sort_values("step", ascending=False)
+        ax.plot(g["step"] * 100, g["disc_gap_bps"], marker="o", ms=7, color=c, label=f"γ = {gamma:g}")
+    ax.invert_xaxis()
+    ax.set_xticks([25, 20, 10], ["25%\n(495)", "20%\n(1,287)", "10%\n(43,758)"])
+    ax.set_xlabel("Grid step (number of portfolios)")
+    ax.set_ylabel("Discretization gap (bps/yr)")
+    ax.legend(fontsize=9)
+    ax.set_title("Discretization gap: finer is not always better (25% grid not nested in 20%)")
+    _save(fig, out_dir, "discretization_gap")
+
+
+def fig_optimal_weights(tables_dir, windows, tickers, out_dir):
+    fig, axes = plt.subplots(1, len(windows), figsize=(4.2 * len(windows), 3.8), sharey=True)
+    for ax, wname in zip(np.atleast_1d(axes), windows):
+        t = pd.read_csv(Path(tables_dir) / f"active_assets_{wname}.csv", index_col=0)[list(tickers)]
+        cmap = SEQ.copy()
+        cmap.set_bad("white")
+        ax.imshow(np.ma.masked_less(t.T.to_numpy(), 0.005), cmap=cmap, vmin=0, vmax=1, aspect="auto")
+        for (i, j), v in np.ndenumerate(t.T.to_numpy()):
+            if v >= 0.005:
+                ax.text(j, i, f"{v:.0%}", ha="center", va="center", fontsize=8,
+                        color="white" if v > 0.45 else INK)
+        ax.set_xticks(range(len(t.index)), [f"{g:g}" for g in t.index])
+        ax.set_yticks(range(len(tickers)), tickers)
+        ax.set_xlabel("Risk aversion γ")
+        ax.set_title(f"{wname} window", fontsize=11)
+        ax.grid(False)
+    fig.suptitle("Long-only optimal weights by γ (blank = 0%)", x=0.01, ha="left", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out_dir, "optimal_weights_by_gamma")
+
+
+def fig_mean_vol(cfg, returns, runs, spec, out_dir):
+    from qlport.experiments import spec_benchmarks, spec_moments
+    from qlport.evaluate import to_bps_yr
+    s = next(x for x in cfg["experiments"]["run_matrix"] if x["name"] == spec)
+    m = spec_moments(s, cfg, returns)
+    b = spec_benchmarks(s, cfg, m.mu, m.sigma)
+    grid, ann = b["grid"], cfg["calibration"]["annualization"]
+    mean = grid @ m.mu * ann * 100
+    vol = np.sqrt(np.sum((grid @ m.sigma) * grid, 1) * ann) * 100
+    gap = to_bps_yr(b["values"][b["best"]] - b["values"], ann)
+    order = np.argsort(-gap)
+    fig, ax = plt.subplots(figsize=(8, 5.5))
+    sc = ax.scatter(vol[order], mean[order], c=np.minimum(gap[order], 300), cmap=SEQ.reversed(),
+                    s=9, lw=0)
+    cb = fig.colorbar(sc, ax=ax, pad=0.02)
+    cb.set_label("Gap to best grid portfolio (bps/yr, capped at 300)", color=INK2)
+    cb.outline.set_visible(False)
+    ws = b["w_star"]
+    ax.scatter(np.sqrt(ws @ m.sigma @ ws * ann) * 100, ws @ m.mu * ann * 100, marker="*", s=220,
+               color=INK, edgecolor="white", lw=1, zorder=4, label="Continuous optimum")
+    learned = runs[runs["spec"] == spec]["final_action"].to_numpy()
+    ax.scatter(vol[learned], mean[learned], s=90, facecolor="none", edgecolor=ORANGE, lw=2, zorder=5,
+               label="Learned portfolio (each seed)")
+    ax.scatter(vol[b["best"]], mean[b["best"]], s=60, marker="D", color=AQUA, edgecolor="white",
+               lw=1, zorder=6, label="Best grid portfolio")
+    ax.set_xlabel("Annualized volatility (%)")
+    ax.set_ylabel("Annualized mean excess return (%)")
+    ax.legend(fontsize=9, loc="lower right")
+    ax.set_title(f"All {len(grid):,} grid portfolios: {SPEC_LABELS.get(spec, spec)}")
+    _save(fig, out_dir, f"mean_vol_{spec}")
+
+
+def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
+    _style()
+    results_dir = Path(results_dir)
+    tables, runs_dir = results_dir / "tables", results_dir / "runs"
+    out = results_dir / "figures"
+    out.mkdir(parents=True, exist_ok=True)
+    runs = pd.read_csv(tables / "runs_summary.csv")
+    weights = pd.read_csv(tables / "weights.csv")
+    tickers = cfg["data"]["tickers"]
+    specs = [s["name"] for s in cfg["experiments"]["run_matrix"]]
+    main = "baseline" if "baseline" in specs else specs[0]
+    fig_weights(weights, runs, main, tickers, out)
+    fig_gap_decomposition(runs, specs, out)
+    fig_learning_curves(runs_dir, cfg["convergence"]["economic_threshold_bps_yr"], out)
+    fig_regret(runs_dir, out)
+    fig_convergence(runs, specs, cfg["agent"]["n_episodes"], out)
+    fig_discretization(pd.read_csv(tables / "grid_gaps_full.csv"), out)
+    fig_optimal_weights(tables, list(cfg["calibration"]["windows"]), tickers, out)
+    fig_mean_vol(cfg, returns, runs, main, out)
+    return sorted(p.name for p in out.glob("*.png"))

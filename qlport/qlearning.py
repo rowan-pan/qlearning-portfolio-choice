@@ -81,9 +81,9 @@ def train(actions: np.ndarray, reward_fn: Callable[[np.ndarray], float],
     n_ep = cfg.n_episodes
     q = np.full(n_actions, cfg.q_init, dtype=float)
     visits = np.zeros(n_actions, dtype=np.int64)
-    chosen = np.empty(n_ep, dtype=np.int64)
+    chosen = np.empty(n_ep, dtype=np.int32)
     rewards = np.empty(n_ep, dtype=float)
-    greedy_hist = np.empty(n_ep, dtype=np.int64)
+    greedy_hist = np.empty(n_ep, dtype=np.int32)
     priority = rng.permutation(n_actions) if cfg.tie_break == "random_fixed" else None
 
     greedy = greedy_action(q, rng, cfg.tie_break, priority)
