@@ -345,11 +345,12 @@ def fig_belief_trace(cfg, runs_dir, out_dir, runs: pd.DataFrame | None = None):
         second = next(a for a in arms if ranks[a] == 2)
         if second != final:
             series.append((second, AQUA, "True 2nd-best portfolio"))
-        ax.plot(ep, d["greedy_q_bps"], color=INK, lw=0.8, alpha=0.7,
+        # step lines: an estimate holds its value until the portfolio is played again
+        ax.plot(ep, d["greedy_q_bps"], color=INK, lw=0.8, alpha=0.7, drawstyle="steps-post",
                 label="Agent's estimate of its current favorite")
         for a, c, lab in series:
             i = arms.index(a)
-            ax.plot(ep, d["q_arms_bps"][:, i], color=c, lw=1.8,
+            ax.plot(ep, d["q_arms_bps"][:, i], color=c, lw=1.8, drawstyle="steps-post",
                     label=f"{lab}: estimate ({int(d['visits_arms'][i]):,} visits)")
             ax.axhline(d["true_arms_bps"][i], color=c, lw=1.2, ls="--")
         for a_ in (ax, strip):
@@ -388,6 +389,9 @@ def fig_belief_trace(cfg, runs_dir, out_dir, runs: pd.DataFrame | None = None):
         strip.legend(h, lab, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -1.9), ncol=1)
     fig.suptitle("What the agent is guessing vs the truth over training "
                  f"({SPEC_LABELS.get(tr['spec'], tr['spec'])})", x=0.01, ha="left", fontweight="bold")
+    fig.text(0.01, 0.925, "Step lines: an estimate holds until that portfolio is played again "
+             f"(sampled every {cfg['evaluation']['thin_every']:,} episodes). Log x-axis: the right third of each panel covers ~85% of training.",
+             ha="left", fontsize=9, color=INK2)
     _save(fig, out_dir, "belief_trace")
 
 
