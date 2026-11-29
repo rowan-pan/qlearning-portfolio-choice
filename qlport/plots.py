@@ -314,9 +314,11 @@ def fig_ma_reward_vs_formula(cfg, returns, runs: pd.DataFrame, runs_dir, tables_
     i1 = int(np.searchsorted(ep, 1e6)) if ep[-1] >= 1e6 else len(ep) // 2
     ax.text(ep[i1], (fav_m[i1] + real_m[i1]) / 2, "Cost of exploring", fontsize=11, fontweight="bold",
             color=INK, ha="center", va="center", zorder=7)
-    for y, lab in ((best, f"Best menu portfolio ({best:.0f})"), (menu, f"Menu average ({menu:.0f})")):
+    for y, lab, at_right in ((best, f"Best menu portfolio ({best:.0f})", False),
+                             (menu, f"Menu average ({menu:.0f})", True)):
         ax.axhline(y, color=INK, lw=0.9, ls=":")
-        ax.text(x0 * 1.1, y + 10, lab, fontsize=9, color=INK)
+        ax.text(x1 / 1.1 if at_right else x0 * 1.1, y + 10, lab, fontsize=9, color=INK,
+                ha="right" if at_right else "left")
     ax.set_xscale("log")
     ax.set_xlim(x0, x1)
     ax.set_ylim(min(0, menu - 40), best * 1.15)
