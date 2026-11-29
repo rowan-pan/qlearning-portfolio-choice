@@ -25,6 +25,7 @@ class AgentConfig:
     discount: float = 0.0
     conv_window: int = 5000
     stop_at_convergence: bool = False
+    snapshot_every: int = 0      # >0: copy Q every this many episodes (diagnostics only; no RNG use)
 
     def __post_init__(self):
         if self.tie_break not in TIE_BREAKS:
@@ -39,6 +40,7 @@ class TrainResult:
     rewards: np.ndarray          # realized reward per episode
     greedy_history: np.ndarray   # greedy action after each episode's update
     converged_at: int | None     # episode index where the convergence rule first held
+    q_snapshots: np.ndarray | None = None   # (n_snapshots, n_actions) float32, after episodes k*snapshot_every
 
 
 def epsilon_at(t: int, eps0: float, beta: float, floor: float) -> float:
@@ -85,6 +87,8 @@ def train(actions: np.ndarray, reward_fn: Callable[[np.ndarray], float],
     rewards = np.empty(n_ep, dtype=float)
     greedy_hist = np.empty(n_ep, dtype=np.int32)
     priority = rng.permutation(n_actions) if cfg.tie_break == "random_fixed" else None
+    snap_every = int(cfg.snapshot_every)
+    snaps = np.empty((n_ep // snap_every if snap_every > 0 else 0, n_actions), dtype=np.float32)
 
     greedy = greedy_action(q, rng, cfg.tie_break, priority)
     run, prev, converged_at = 0, None, None
@@ -101,6 +105,8 @@ def train(actions: np.ndarray, reward_fn: Callable[[np.ndarray], float],
 
         greedy = greedy_action(q, rng, cfg.tie_break, priority)
         chosen[t], rewards[t], greedy_hist[t] = a, r, greedy
+        if snap_every > 0 and (t + 1) % snap_every == 0:
+            snaps[(t + 1) // snap_every - 1] = q
 
         run = run + 1 if greedy == prev else 1
         prev = greedy
@@ -111,4 +117,5 @@ def train(actions: np.ndarray, reward_fn: Callable[[np.ndarray], float],
                 break
 
     return TrainResult(q=q, visits=visits, chosen=chosen[:t_end], rewards=rewards[:t_end],
-                       greedy_history=greedy_hist[:t_end], converged_at=converged_at)
+                       greedy_history=greedy_hist[:t_end], converged_at=converged_at,
+                       q_snapshots=snaps[:t_end // snap_every] if snap_every > 0 else None)

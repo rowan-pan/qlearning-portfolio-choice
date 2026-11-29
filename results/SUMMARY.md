@@ -91,6 +91,10 @@ Not part of the frozen convergence rule. Q-value error = agent's estimate minus 
 
 ![Beliefs vs truth](figures/beliefs_baseline.png)
 
+Over training, for the seeds in `evaluation.belief_trace` (re-run with Q snapshots; the re-run reproduces the saved run exactly):
+
+![Agent's guesses vs truth over training](figures/belief_trace.png)
+
 ## Benchmarks and calibration
 ![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)
 

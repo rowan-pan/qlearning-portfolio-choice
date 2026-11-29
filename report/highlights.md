@@ -33,7 +33,15 @@ The agent captures **97% of the gain over equal weight**. It picks the right ass
 
 ## 3. Why it misses: early bad luck that exploration never corrects
 
-![Agent's beliefs vs the truth](../results/figures/beliefs_baseline.png)
+![Agent's guesses vs the truth over training](../results/figures/belief_trace.png)
+
+*How to read:* dashed lines are the true values of the true best portfolio (blue), the true runner-up (green), and the agent's final pick on seed 0 (orange). The agent never sees these values. Solid lines in the same colors are the agent's running guesses: each portfolio's average reward so far. The thin black line is the agent's guess for whichever portfolio is its current favorite.
+
+- **Early on, the agent's favorite is always overrated.** The black line starts far above every dashed line, because among hundreds of noisy averages the highest one is usually high by luck. Playing that favorite repeatedly averages the luck out, and the black line falls onto the truth.
+- **Seed 0 (left):** around 500,000 episodes, while the agent was still exploring heavily, the true best portfolio (blue) had a run of bad draws. Its guess fell to about 300 against a true 557 and never recovered: once exploration winds down, the agent almost never tries it again. The final pick (orange) is played 17.7 million times, and its guess lands exactly on its dashed line, 24 bps/yr below the best.
+- **Seed 1 (right):** same mechanism, opposite luck. The true best's guess stayed high enough to win, then converged onto the truth. Here the runner-up (green) is the one left underrated.
+
+The same picture across all seeds, at the end of training: [beliefs_baseline.png](../results/figures/beliefs_baseline.png).
 
 - After exploring, the agent has tried each portfolio about 1,700 times. That still leaves roughly ±90 bps/yr of noise in each estimate, while the top five portfolios lie within 25 bps/yr of each other.
 - **Every seed that missed had underestimated the true best portfolio** (right panel, ◆ above the line) and never went back to it.

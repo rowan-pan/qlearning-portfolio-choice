@@ -8,7 +8,7 @@ import argparse
 from qlport import diagnostics, plots, report
 from qlport.config import load_config, validate_config
 from qlport.data import build_returns
-from qlport.experiments import run_matrix
+from qlport.experiments import run_matrix, trace_beliefs
 
 
 def main() -> None:
@@ -26,6 +26,7 @@ def main() -> None:
     returns, _ = build_returns(cfg)
     print("2/4 training + evaluation", flush=True)
     run_matrix(cfg, returns, results, reuse=args.reuse_runs, log=lambda s: print(s, flush=True))
+    trace_beliefs(cfg, returns, results, reuse=args.reuse_runs, log=lambda s: print(s, flush=True))
     print("3/4 figures", flush=True)
     print(plots.make_all(cfg, returns, results))
     print("4/4 summary ->", report.write_summary(cfg, results))

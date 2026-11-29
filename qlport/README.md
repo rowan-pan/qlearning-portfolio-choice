@@ -60,12 +60,12 @@ Stateless ε-greedy Q-learning. With discount 0 and learning rate 1/visits, Q(a)
 
 | Item | Purpose |
 |---|---|
-| `AgentConfig(n_episodes, beta, tie_break, eps0=1, eps_floor=0.01, q_init=0, discount=0, conv_window=5000, stop_at_convergence=False)` | Frozen hyperparameters |
+| `AgentConfig(n_episodes, beta, tie_break, eps0=1, eps_floor=0.01, q_init=0, discount=0, conv_window=5000, stop_at_convergence=False, snapshot_every=0)` | Frozen hyperparameters. `snapshot_every > 0` saves a copy of Q every that many episodes (diagnostics only; uses no randomness, so results are identical) |
 | `epsilon_at(t, eps0, beta, floor)` | max(ε₀·e^(−βt), floor) |
 | `greedy_action(q, rng, tie_break, priority=None)` | argmax Q with an explicit tie rule: `random` (fresh draw each call), `random_fixed` (one random priority order per run, so the greedy action stays stable), or `first` (lowest index) |
 | `first_convergence(greedy_history, window)` | First episode where the greedy action has been the same for `window` episodes |
 | `train(actions, reward_fn, cfg, rng)` | Runs the agent and returns a `TrainResult` |
-| `TrainResult` | `q`, `visits`, `chosen`, `rewards`, `greedy_history`, `converged_at` |
+| `TrainResult` | `q`, `visits`, `chosen`, `rewards`, `greedy_history`, `converged_at`, `q_snapshots` (None unless requested) |
 
 ### `config.py` (implemented)
 | Function | Purpose |
@@ -119,12 +119,13 @@ Run with `python -m qlport.experiments [--reuse-runs]`.
 | `run_one(job)` | Trains one (spec, seed) in a worker process, evaluates it, and saves `results/runs/<spec>_seed<k>.npz` |
 | `run_matrix(cfg, returns, results_dir, reuse)` | All specs × seeds across `n_workers` processes. Writes `runs_summary`, `spec_summary`, `performance`, `weights` tables |
 | `evaluate_specs(cfg, returns, runs)` | Exact + fresh-sample performance of benchmarks and learned portfolios (common random numbers within a spec) |
+| `trace_beliefs(cfg, returns, results_dir, reuse)` | Re-runs the seeds in `evaluation.belief_trace` with Q snapshots and saves `runs/trace_<spec>_seed<k>.npz`: the agent's estimates of the top portfolios and its final pick over training, next to their true values. Checks that the re-run reproduces the saved run |
 | `lockin_table(cfg, returns, runs, runs_dir)` | Post-hoc diagnostic → `lockin.csv`: Q-value error and visits for the true best and the final portfolio, and the share of late checkpoints within threshold |
 
 Seeds: `SeedSequence(seed).spawn(2)` gives the environment and agent streams, and every spec uses the same seeds. The evaluation sample uses `seeds.eval_master`.
 
 ### `plots.py` and `report.py` (implemented)
-`plots.make_all(cfg, returns, results_dir)` writes 9 PNGs to `results/figures/`: weights, gap decomposition, learning curves, regret, convergence, discretization gap, optimal weights by γ, the mean–volatility view of every grid portfolio (with the long-only efficient frontier and the indifference curve through the optimum), and the agent's beliefs vs the truth. Colors come from a validated colorblind-safe palette. `report.write_summary(cfg, results_dir)` writes `results/SUMMARY.md`, generated from the tables.
+`plots.make_all(cfg, returns, results_dir)` writes 10 PNGs to `results/figures/`: weights, gap decomposition, learning curves, regret, convergence, discretization gap, optimal weights by γ, the mean–volatility view of every grid portfolio (with the long-only efficient frontier and the indifference curve through the optimum), the agent's beliefs vs the truth at the end of training, and the same over training (`belief_trace`). Colors come from a validated colorblind-safe palette. `report.write_summary(cfg, results_dir)` writes `results/SUMMARY.md`, generated from the tables.
 
 ### `run_all.py` (repo root)
 `python run_all.py` runs diagnostics → training → tables → figures → SUMMARY.md. `--reuse-runs` skips training when run files exist.

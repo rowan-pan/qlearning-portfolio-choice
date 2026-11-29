@@ -112,11 +112,11 @@ def test_bad_tie_break_rejected():
 
 
 # ---------- reproducibility ----------
-def _run(seed):
+def _run(seed, snapshot_every=0):
     mu, sigma = random_moments(0)
     env_ss, agent_ss = np.random.SeedSequence(seed).spawn(2)
     fn = make_reward_fn(GaussianEnv(mu, sigma), 5.0, 20, np.random.default_rng(env_ss))
-    cfg = AgentConfig(n_episodes=3000, beta=1e-3, tie_break="random")
+    cfg = AgentConfig(n_episodes=3000, beta=1e-3, tie_break="random", snapshot_every=snapshot_every)
     return train(simplex_grid(9, 0.25), fn, cfg, np.random.default_rng(agent_ss))
 
 
@@ -129,3 +129,11 @@ def test_same_seed_same_results():
 
 def test_different_seed_different_results():
     assert not np.array_equal(_run(0).chosen, _run(1).chosen)
+
+
+def test_snapshots_do_not_change_training():
+    a, b = _run(0), _run(0, snapshot_every=500)
+    for field in ("q", "visits", "chosen", "rewards", "greedy_history"):
+        assert np.array_equal(getattr(a, field), getattr(b, field))
+    assert a.q_snapshots is None and b.q_snapshots.shape == (6, len(b.q))
+    assert np.allclose(b.q_snapshots[-1], b.q.astype(np.float32))

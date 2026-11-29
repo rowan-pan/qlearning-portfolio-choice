@@ -172,6 +172,10 @@ def write_summary(cfg: dict, results_dir) -> Path:
            "",
            *([f"![Beliefs vs truth](figures/beliefs_{main}.png)", ""]
              if (rd / "figures" / f"beliefs_{main}.png").exists() else []),
+           *(["Over training, for the seeds in `evaluation.belief_trace` (re-run with Q snapshots; "
+              "the re-run reproduces the saved run exactly):", "",
+              "![Agent's guesses vs truth over training](figures/belief_trace.png)", ""]
+             if (rd / "figures" / "belief_trace.png").exists() else []),
            "## Benchmarks and calibration",
            "![Optimal weights by gamma](figures/optimal_weights_by_gamma.png)",
            "",

@@ -309,6 +309,57 @@ def fig_beliefs(cfg, returns, runs, spec, runs_dir, out_dir):
     _save(fig, out_dir, f"beliefs_{spec}")
 
 
+def fig_belief_trace(cfg, runs_dir, out_dir, runs: pd.DataFrame | None = None):
+    """Agent's running estimates (Q) of a few portfolios vs their true values, per traced seed."""
+    tr = cfg["evaluation"].get("belief_trace")
+    if not tr:
+        return
+    files = [Path(runs_dir) / f"trace_{tr['spec']}_seed{s}.npz" for s in tr["seeds"]]
+    files = [f for f in files if f.exists()]
+    if not files:
+        return
+    fig, axes = plt.subplots(1, len(files), figsize=(6.2 * len(files), 4.8), sharey=True, squeeze=False)
+    floor_at = cfg["agent"]["eps_floor_at_fraction"] * cfg["agent"]["n_episodes"]
+    for ax, f in zip(axes[0], files):
+        with np.load(f) as z:
+            d = {k: z[k] for k in z.files}
+        ep, arms, best, final = d["episode"], list(d["arms"]), int(d["best"]), int(d["final"])
+        top = d["true_arms_bps"].max()
+        ranks = {a: i + 1 for i, a in enumerate(sorted(arms, key=lambda a: -d["true_arms_bps"][arms.index(a)]))}
+        seed = int(f.stem.split("seed")[-1])
+        if runs is not None:                       # true rank among all grid portfolios
+            row = runs[(runs["spec"] == tr["spec"]) & (runs["seed"] == seed)]
+            if len(row):
+                ranks[final] = int(row["final_rank"].iloc[0])
+        series = [(best, BLUE, "True best portfolio" + (" (= agent's final pick)" if final == best else ""))]
+        if final != best:
+            series.append((final, ORANGE, f"Agent's final pick (true rank {ranks[final]})"))
+        second = next(a for a in arms if ranks[a] == 2)
+        if second != final:
+            series.append((second, AQUA, "True 2nd-best portfolio"))
+        ax.plot(ep, d["greedy_q_bps"], color=INK, lw=0.8, alpha=0.7,
+                label="Agent's estimate of its current favorite")
+        for a, c, lab in series:
+            i = arms.index(a)
+            ax.plot(ep, d["q_arms_bps"][:, i], color=c, lw=1.8,
+                    label=f"{lab}: estimate ({int(d['visits_arms'][i]):,} visits)")
+            ax.axhline(d["true_arms_bps"][i], color=c, lw=1.2, ls="--")
+        ax.axvline(floor_at, color=AXIS, lw=1)
+        ax.text(floor_at, top + 280, " ε hits 1% floor", fontsize=8.5, color=INK2, va="top")
+        ax.set_xscale("log")
+        ax.set_xlim(3e4, ep.max() * 1.3)
+        ax.set_ylim(top - 250, top + 300)
+        ax.set_xlabel("Training episode (log scale)")
+        ax.set_title(f"Seed {seed}: " + ("found the best portfolio" if final == best else "missed it"),
+                     fontsize=11)
+        ax.legend(fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=1)
+    axes[0][0].set_ylabel("Certainty equivalent (bps/yr)\nsolid = agent's estimate, dashed = truth")
+    fig.suptitle("What the agent is guessing vs the truth over training "
+                 f"({SPEC_LABELS.get(tr['spec'], tr['spec'])})", x=0.01, ha="left", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out_dir, "belief_trace")
+
+
 def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     _style()
     results_dir = Path(results_dir)
@@ -329,4 +380,5 @@ def make_all(cfg: dict, returns: pd.DataFrame, results_dir) -> list[str]:
     fig_optimal_weights(tables, list(cfg["calibration"]["windows"]), tickers, out)
     fig_mean_vol(cfg, returns, runs, main, out)
     fig_beliefs(cfg, returns, runs, main, runs_dir, out)
+    fig_belief_trace(cfg, runs_dir, out, runs)
     return sorted(p.name for p in out.glob("*.png"))

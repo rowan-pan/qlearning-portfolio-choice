@@ -71,3 +71,20 @@ def test_run_matrix_reproducible_and_reusable(tmp_path):
     assert (lk["found_best"] == (lk["final_rank"] == 1)).all()
     assert (lk["n_better_than_final"] == lk["final_rank"] - 1).all()
     assert lk["share_last10pct_within"].between(0, 1).all()
+
+
+def test_belief_trace_reproduces_saved_run(tmp_path):
+    from qlport.experiments import trace_beliefs, trace_file
+    from qlport.plots import _style, fig_belief_trace
+    cfg, r = _tiny_cfg(), _returns()
+    cfg["evaluation"]["belief_trace"] = {"spec": "tiny", "seeds": [0], "n_top": 3}
+    runs = run_matrix(cfg, r, tmp_path, log=lambda s: None)
+    trace_beliefs(cfg, r, tmp_path, log=lambda s: None)        # raises if it doesn't reproduce
+    with np.load(trace_file(tmp_path / "runs", "tiny", 0)) as z:
+        assert int(z["final"]) == int(runs.loc[runs["seed"] == 0, "final_action"].iloc[0])
+        assert z["q_arms_bps"].shape == (len(z["episode"]), len(z["arms"]))
+        assert np.allclose(z["true_arms_bps"][0], z["true_arms_bps"].max())
+    _style()
+    (tmp_path / "figures").mkdir()
+    fig_belief_trace(cfg, tmp_path / "runs", tmp_path / "figures")
+    assert (tmp_path / "figures" / "belief_trace.png").exists()

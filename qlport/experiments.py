@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from dataclasses import replace
 from math import log
 from multiprocessing import get_context
 from pathlib import Path
@@ -54,19 +55,24 @@ def run_file(runs_dir, spec_name: str, seed: int) -> Path:
     return Path(runs_dir) / f"{spec_name}_seed{seed}.npz"
 
 
+def _train_spec(spec: dict, seed: int, cfg: dict, mu, sigma, snapshot_every: int = 0):
+    """Benchmarks + one training run. The agent gets only the grid and a reward closure."""
+    b = spec_benchmarks(spec, cfg, mu, sigma)
+    acfg = replace(agent_config(cfg), snapshot_every=snapshot_every)
+    env_ss, agent_ss = np.random.SeedSequence(seed).spawn(2)
+    reward_fn = make_reward_fn(GaussianEnv(mu, sigma), b["gamma"], cfg["agent"]["K"],
+                               np.random.default_rng(env_ss), ddof=cfg["agent"]["variance_ddof"])
+    res = train(b["grid"], reward_fn, acfg, np.random.default_rng(agent_ss))
+    return b, acfg, res
+
+
 def run_one(job: tuple) -> dict:
     """Train one (spec, seed) and evaluate it. Top-level so worker processes can import it."""
     spec, seed, cfg, mu, sigma, tickers, runs_dir = job
     t0 = time.time()
     ann = cfg["calibration"]["annualization"]
-    b = spec_benchmarks(spec, cfg, mu, sigma)
+    b, acfg, res = _train_spec(spec, seed, cfg, mu, sigma)
     grid, values, best = b["grid"], b["values"], b["best"]
-    acfg = agent_config(cfg)
-
-    env_ss, agent_ss = np.random.SeedSequence(seed).spawn(2)
-    reward_fn = make_reward_fn(GaussianEnv(mu, sigma), b["gamma"], cfg["agent"]["K"],
-                               np.random.default_rng(env_ss), ddof=cfg["agent"]["variance_ddof"])
-    res = train(grid, reward_fn, acfg, np.random.default_rng(agent_ss))     # agent: grid + rewards only
     train_s = time.time() - t0
 
     gaps_daily = values[best] - values
@@ -214,6 +220,58 @@ def spec_summary(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         "train_minutes_median": g["train_seconds"].median() / 60,
     })
     return out.loc[[s for s in order if s in out.index]]
+
+
+def trace_file(runs_dir, spec_name: str, seed: int) -> Path:
+    return Path(runs_dir) / f"trace_{spec_name}_seed{seed}.npz"
+
+
+def trace_one(job: tuple) -> str:
+    """Re-run one (spec, seed) with Q snapshots every `thin_every` episodes and save the
+    agent's estimates for a few portfolios next to their true values. Same seed -> same run."""
+    spec, seed, cfg, mu, sigma, runs_dir = job
+    ann = cfg["calibration"]["annualization"]
+    every = cfg["evaluation"]["thin_every"]
+    b, acfg, res = _train_spec(spec, seed, cfg, mu, sigma, snapshot_every=every)
+    final, v = int(res.greedy_history[-1]), b["values"]
+    saved = run_file(runs_dir, spec["name"], seed)
+    if saved.exists() and load_summary(saved)["final_action"] != final:
+        raise RuntimeError(f"trace of {spec['name']} seed {seed} does not reproduce the saved run")
+    k = int(cfg["evaluation"]["belief_trace"]["n_top"])
+    arms = list(np.argsort(-v)[:k])
+    arms += [final] if final not in arms else []
+    snaps = res.q_snapshots
+    greedy_idx = res.greedy_history[np.arange(1, len(snaps) + 1) * every - 1]
+    np.savez_compressed(
+        trace_file(runs_dir, spec["name"], seed),
+        episode=np.arange(1, len(snaps) + 1) * every,
+        arms=np.array(arms), q_arms_bps=to_bps_yr(snaps[:, arms].astype(float), ann),
+        true_arms_bps=to_bps_yr(v[arms], ann),
+        visits_arms=res.visits[arms],
+        greedy_q_bps=to_bps_yr(snaps[np.arange(len(snaps)), greedy_idx].astype(float), ann),
+        greedy_true_bps=to_bps_yr(v[greedy_idx], ann),
+        best=b["best"], final=final, cont_bps=to_bps_yr(b["v_star"], ann))
+    return f"{spec['name']} seed {seed}"
+
+
+def trace_beliefs(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = False, log=print) -> None:
+    tr = cfg["evaluation"].get("belief_trace")
+    if not tr:
+        return
+    runs_dir = Path(results_dir) / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    spec = next(s for s in cfg["experiments"]["run_matrix"] if s["name"] == tr["spec"])
+    m = spec_moments(spec, cfg, returns)
+    jobs = [(spec, int(sd), cfg, m.mu, m.sigma, str(runs_dir)) for sd in tr["seeds"]
+            if not (reuse and trace_file(runs_dir, spec["name"], int(sd)).exists())]
+    log(f"belief traces: {len(tr['seeds']) - len(jobs)} reused, {len(jobs)} to run")
+    if len(jobs) > 1 and int(cfg["experiments"].get("n_workers", 1)) > 1:
+        with get_context("spawn").Pool(min(len(jobs), int(cfg["experiments"]["n_workers"]))) as pool:
+            for name in pool.imap_unordered(trace_one, jobs):
+                log(f"traced {name}")
+    else:
+        for j in jobs:
+            log(f"traced {trace_one(j)}")
 
 
 def run_matrix(cfg: dict, returns: pd.DataFrame, results_dir, reuse: bool = False, log=print):

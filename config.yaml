@@ -57,6 +57,10 @@ evaluation:
   policy: greedy
   thin_every: 10000            # store learning curves every 10k episodes
   ma_window: 100000            # moving-average window for reward curves
+  belief_trace:                # re-run these seeds with Q snapshots (figure: belief_trace)
+    spec: baseline
+    seeds: [0, 1]              # first two training seeds
+    n_top: 3                   # track the 3 truly best portfolios (+ the final pick)
 
 seeds:
   train: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
